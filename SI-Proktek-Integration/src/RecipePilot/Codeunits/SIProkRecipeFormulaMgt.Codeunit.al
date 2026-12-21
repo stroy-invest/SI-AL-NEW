@@ -1,4 +1,4 @@
-using STROYINVEST.ConcreteRecipeEngine;
+﻿using STROYINVEST.ConcreteRecipeEngine;
 
 codeunit 57090 "SI Prok Recipe Formula Mgt."
 {
@@ -9,10 +9,6 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
     begin
         // REC-13B: user number is MES-facing only; it never participates in BC matching.
-        if RecipeRevision."Proktek Number" = '' then begin
-            if not PromptProktekNumber(RecipeRevision) then
-                exit;
-        end;
         ValidateRevision(RecipeRevision);
         ConnectionMgt.GetActive(Connection);
         GetOrInitMapping(Connection, RecipeRevision, Mapping);
@@ -27,14 +23,14 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         // REC-11: повторна передача зберігає останній відомий стан активації.
         // Не створюємо нову Formula та не показуємо діалог активації.
         if (Mapping."Proktek Internal Code" > 0) and (not IsNullGuid(Mapping."Proktek UUID")) then begin
-            SaveRevisionFormula(Connection, RecipeRevision, Mapping, Mapping."SI Proktek Active");
+            SaveRevisionFormula(Connection, RecipeRevision, Mapping, Mapping."SI Proktek Active", true);
             Message('Ревізію %1 рецептури %2 оновлено в Proktek. Стан активації збережено.',
                 RecipeRevision."Revision No.", RecipeRevision."Recipe No.");
             exit;
         end;
 
         // Первинна публікація: неактивна Formula + пропозиція активації.
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false, true);
 
         if Confirm('Активувати цю рецептуру в Proktek?', false) then begin
             ActivateCore(RecipeRevision, true);
@@ -43,16 +39,6 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
 
         Message('Ревізію %1 рецептури %2 успішно передано в Proktek. Formula Index: %3. Formula залишена неактивною.',
             RecipeRevision."Revision No.", RecipeRevision."Recipe No.", Mapping."Proktek Internal Code");
-    end;
-
-    local procedure PromptProktekNumber(var RecipeRevision: Record "SI Concrete Recipe Revision"): Boolean
-    var
-        NumberDialog: Page "SI Recipe Proktek No. Dialog";
-    begin
-        if NumberDialog.RunModal() <> Action::OK then
-            exit(false);
-        RecipeRevision.SetProktekNumber(NumberDialog.GetNumber());
-        exit(true);
     end;
 
     procedure Activate(RecipeRevision: Record "SI Concrete Recipe Revision")
@@ -64,8 +50,6 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
     var
         Connection: Record "SI Prok Connection";
         Mapping: Record "SI Prok Entity Mapping";
-        PreviousMapping: Record "SI Prok Entity Mapping";
-        PreviousRevision: Record "SI Concrete Recipe Revision";
         ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
     begin
         ValidateRevision(RecipeRevision);
@@ -74,29 +58,12 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         if Mapping."SI Proktek Active" then
             exit;
 
-        FindOtherActiveMapping(Connection.Code, RecipeRevision, PreviousMapping);
-        if not IsNullGuid(PreviousMapping."BC SystemId") then begin
-            if not Confirm(
-                'Для рецептури %1 у Proktek вже активна ревізія %2 (Formula %3). Деактивувати її та активувати ревізію %4?',
-                false,
-                RecipeRevision."Recipe No.",
-                PreviousMapping."SI Recipe Revision No.",
-                PreviousMapping."Proktek Internal Code",
-                RecipeRevision."Revision No.")
-            then
+        if (Connection.Environment = Connection.Environment::Production) and (not SkipProductionConfirmation) then
+            if not Confirm('Активувати Formula для ревізії %1 рецептури %2 у ПРОДУКТИВНОМУ Proktek?', false,
+                RecipeRevision."Revision No.", RecipeRevision."Recipe No.") then
                 exit;
 
-            if not PreviousRevision.Get(PreviousMapping."SI Recipe No.", PreviousMapping."SI Recipe Revision No.") then
-                Error('Не знайдено BC ревізію %1/%2 для активної Formula %3.',
-                    PreviousMapping."SI Recipe No.", PreviousMapping."SI Recipe Revision No.", PreviousMapping."Proktek Internal Code");
-            SaveRevisionFormula(Connection, PreviousRevision, PreviousMapping, false);
-        end else
-            if (Connection.Environment = Connection.Environment::Production) and (not SkipProductionConfirmation) then
-                if not Confirm('Активувати Formula для ревізії %1 рецептури %2 у ПРОДУКТИВНОМУ Proktek?', false,
-                    RecipeRevision."Revision No.", RecipeRevision."Recipe No.") then
-                    exit;
-
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, true);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, true, false);
         Message('Formula %1 для ревізії %2 активована в Proktek.', Mapping."Proktek Internal Code", RecipeRevision."Revision No.");
     end;
 
@@ -115,7 +82,7 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
             Mapping."Proktek Internal Code", RecipeRevision."Revision No.", RecipeRevision."Recipe No.") then
             exit;
 
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false, false);
         Message('Formula %1 деактивована в Proktek.', Mapping."Proktek Internal Code");
     end;
 
@@ -167,7 +134,8 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         Connection: Record "SI Prok Connection";
         RecipeRevision: Record "SI Concrete Recipe Revision";
         var Mapping: Record "SI Prok Entity Mapping";
-        FormulaActive: Boolean)
+        FormulaActive: Boolean;
+        IncludeDesignCode: Boolean)
     var
         Recipe: Record "SI Concrete Recipe";
         RuntimeParam: Record "SI EDS Runtime Param" temporary;
@@ -187,7 +155,7 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         SessionGuid := AuthMgt.GetSessionGuid(Connection);
         RequestBody := FormulaProjector.BuildRecipeFormulaSaveRequest(
             SessionGuid, Recipe, RecipeRevision,
-            Mapping."Proktek Internal Code", Mapping."Proktek UUID", FormulaActive);
+            Mapping."Proktek Internal Code", Mapping."Proktek UUID", FormulaActive, IncludeDesignCode);
 
         EDSOrchestrator.ExecuteProviderBody(
             Connection."EDS Service Code", 'SAVE-FORMULA', Connection."EDS Provider Code",
@@ -272,7 +240,6 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
                 ((RecipeRevision."Recipe Purpose" = RecipeRevision."Recipe Purpose"::Technological) and
                  (RecipeRevision.Status = RecipeRevision.Status::Ready))) then
             Error('Передача в Proktek дозволена для товарної редакції у статусі Certified або технологічної у статусі Ready.');
-        RecipeRevision.TestField("Proktek Number");
         if RecipeRevision."Administrative Status" <> RecipeRevision."Administrative Status"::Active then
             Error('Ревізія %1 адміністративно неактивна в BC.', RecipeRevision."Revision No.");
         if RecipeRevision."Projection Status" <> RecipeRevision."Projection Status"::Projected then
@@ -307,18 +274,6 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
             Error('Ревізію %1 рецептури %2 ще не опубліковано в Proktek.', RecipeRevision."Revision No.", RecipeRevision."Recipe No.");
         if (Mapping."Proktek Internal Code" <= 0) or IsNullGuid(Mapping."Proktek UUID") then
             Error('Mapping ревізії %1 не містить валідних recete_index/UUID.', RecipeRevision."Revision No.");
-    end;
-
-    local procedure FindOtherActiveMapping(ConnectionCode: Code[50]; RecipeRevision: Record "SI Concrete Recipe Revision"; var Mapping: Record "SI Prok Entity Mapping")
-    begin
-        Clear(Mapping);
-        Mapping.SetRange("Connection Code", ConnectionCode);
-        Mapping.SetRange("Entity Type", Mapping."Entity Type"::Formula);
-        Mapping.SetRange("SI Recipe No.", RecipeRevision."Recipe No.");
-        Mapping.SetRange("SI Proktek Active", true);
-        Mapping.SetFilter("BC SystemId", '<>%1', RecipeRevision.SystemId);
-        if not Mapping.FindFirst() then
-            Clear(Mapping);
     end;
 
     local procedure GetResponseText(var ResponseBuffer: Record "SI EDS Response Buffer" temporary): Text

@@ -18,6 +18,7 @@ page 57091 "SI Prok Production Facts"
                 field("Production Date/Time"; Rec."Production Date/Time") { ApplicationArea = All; }
                 field("Production ID"; Rec."Production ID") { ApplicationArea = All; }
                 field("Order No."; Rec."Order No.") { ApplicationArea = All; }
+                field("Recipient Name"; Rec."Recipient Name") { ApplicationArea = All; }
                 field("Project No."; Rec."Project No.") { ApplicationArea = All; }
                 field("Recipe No."; Rec."Recipe No.") { ApplicationArea = All; }
                 field("Recipe Revision No."; Rec."Recipe Revision No.") { ApplicationArea = All; }
@@ -43,6 +44,24 @@ page 57091 "SI Prok Production Facts"
     {
         area(Processing)
         {
+            action(ChooseRecipient)
+            {
+                Caption = 'Вибрати отримувача';
+                ApplicationArea = All;
+                Image = Customer;
+                Enabled = CanChooseRecipient;
+                ToolTip = 'Вибрати отримувача конкретного виробничого факту без заявки.';
+                trigger OnAction()
+                var
+                    Resolver: Codeunit "SI Prok Recipient Resolver";
+                begin
+                    if Resolver.Choose(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                    end;
+                end;
+            }
+
             action(RecoverProductionFact)
             {
                 Caption = 'Прив’язати до заявки та повторити обробку';
@@ -276,5 +295,14 @@ page 57091 "SI Prok Production Facts"
         CurrPage.Update(false);
         Message('Нові: %1; наявні: %2; конфлікти: %3; помилки: %4.',
             Imported, Existing, Conflicts, Failed);
+    end;
+    var
+        CanChooseRecipient: Boolean;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Resolver: Codeunit "SI Prok Recipient Resolver";
+    begin
+        CanChooseRecipient := Resolver.CanChoose(Rec);
     end;
 }

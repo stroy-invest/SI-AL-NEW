@@ -20,6 +20,16 @@
                     RenderWorkspace();
                 end;
             }
+            group(Recipient)
+            {
+                Caption = 'Отримувач';
+                Visible = NoRequestRecipient;
+                field("Recipient Type"; Rec."Recipient Type") { ApplicationArea = All; }
+                field("Recipient Name"; Rec."Recipient Name") { ApplicationArea = All; }
+                field("Recipient Site Name"; Rec."Recipient Site Name") { ApplicationArea = All; }
+                field("Recipient Address"; Rec."Recipient Address") { ApplicationArea = All; }
+                field("Recipient Received By"; Rec."Recipient Received By") { ApplicationArea = All; }
+            }
             group(AccountingControl)
             {
                 Caption = 'Контроль виробничого обліку';
@@ -42,6 +52,24 @@
     {
         area(Processing)
         {
+            action(ChooseRecipient)
+            {
+                Caption = 'Вибрати отримувача';
+                ApplicationArea = All;
+                Image = Customer;
+                Enabled = CanChooseRecipient;
+                ToolTip = 'Вибрати отримувача конкретного виробничого факту без заявки.';
+                trigger OnAction()
+                var
+                    Resolver: Codeunit "SI Prok Recipient Resolver";
+                begin
+                    if Resolver.Choose(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                    end;
+                end;
+            }
+
             group(ProductionAccounting)
             {
                 Caption = 'Виробничий облік';
@@ -522,6 +550,8 @@
     end;
 
     var
+        CanChooseRecipient: Boolean;
+        NoRequestRecipient: Boolean;
         SandboxSuper: Boolean;
         RequestNoView: Code[30];
         RequestTypeView: Text[100];
@@ -537,4 +567,11 @@
         DriverView: Text[100];
         BatchActualView: Decimal;
         WorkspaceReady: Boolean;
+    trigger OnAfterGetCurrRecord()
+    var
+        Resolver: Codeunit "SI Prok Recipient Resolver";
+    begin
+        CanChooseRecipient := Resolver.CanChoose(Rec);
+        NoRequestRecipient := Rec."Prod. Request Entry No." = 0;
+    end;
 }

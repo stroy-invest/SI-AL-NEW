@@ -118,6 +118,17 @@ table 57091 "SI Prok Production Fact"
         field(343; "Recovery By"; Text[100]) { Editable = false; }
         field(344; "Recovery Reason"; Text[250]) { Editable = false; }
         field(345; "Recovery Raw Entry No."; Integer) { Editable = false; }
+        field(346; "Recipient Type"; Enum "SI Prok Recipient Type") { Caption = 'Тип отримувача'; Editable = false; }
+        field(347; "Recipient Project No."; Code[20]) { Caption = 'Проєкт отримувача'; Editable = false; }
+        field(348; "Recipient Site Code"; Code[20]) { Caption = 'Майданчик отримувача'; Editable = false; }
+        field(349; "Recipient Customer No."; Code[20]) { Caption = 'Клієнт отримувача'; Editable = false; }
+        field(350; "Recipient Contact No."; Code[20]) { Caption = 'Контакт отримувача'; Editable = false; }
+        field(351; "Recipient Ship-to Code"; Code[10]) { Caption = 'Адреса доставки (код)'; Editable = false; }
+        field(352; "Recipient Name"; Text[100]) { Caption = 'Отримувач'; Editable = false; }
+        field(353; "Recipient Site Name"; Text[255]) { Caption = 'Точка розвантаження отримувача'; Editable = false; }
+        field(354; "Recipient Address"; Text[255]) { Caption = 'Адреса отримувача'; Editable = false; }
+        field(355; "Recipient Employee No."; Code[20]) { Caption = 'Виконроб отримувача'; Editable = false; }
+        field(356; "Recipient Received By"; Text[100]) { Caption = 'Прийняв'; Editable = false; }
         field(280; "Canonical JSON"; Blob) { Caption = 'Canonical JSON'; SubType = Memo; }
     }
 

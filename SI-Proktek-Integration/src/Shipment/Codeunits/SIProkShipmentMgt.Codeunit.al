@@ -23,6 +23,7 @@ codeunit 57145 "SI Prok Shipment Mgt."
         ConcreteGuard: Codeunit "SI Prok Concrete Identity";
         ConcreteReason: Text;
     begin
+        Fact.LockTable();
         if not Fact.Get(FactEntryNo) then
             exit(false);
         if not Revision.Get(Fact."Recipe No.", Fact."Recipe Revision No.") then

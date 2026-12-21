@@ -33,6 +33,7 @@ page 57143 "SI Prok Shipment Card"
             group(Delivery)
             {
                 Caption = 'Місце довозу';
+                field("Delivery Recipient Name"; Rec."Delivery Recipient Name") { ApplicationArea = All; }
                 field("Delivery Site Name"; Rec."Delivery Site Name") { ApplicationArea = All; }
                 field("Delivery Address"; Rec."Delivery Address") { ApplicationArea = All; }
             }
@@ -132,7 +133,7 @@ page 57143 "SI Prok Shipment Card"
                 Caption = 'Змінити... (Прийняв)';
                 ApplicationArea = All;
                 Image = Change;
-                Enabled = IsOpen;
+                Enabled = IsOpen and (Rec."Recipient Type" = Rec."Recipient Type"::None);
                 trigger OnAction()
                 begin
                     ChooseSignatory(false);
@@ -158,7 +159,7 @@ page 57143 "SI Prok Shipment Card"
                 Caption = 'Очистити підписанта (Прийняв)';
                 ApplicationArea = All;
                 Image = Delete;
-                Enabled = IsOpen;
+                Enabled = IsOpen and (Rec."Recipient Type" = Rec."Recipient Type"::None);
                 trigger OnAction()
                 var
                     Snapshot: Codeunit "SI Prok Shipment Snapshot";

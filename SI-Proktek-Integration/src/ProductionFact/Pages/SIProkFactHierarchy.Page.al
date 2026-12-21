@@ -45,6 +45,23 @@ page 57220 "SI Prok Fact Hierarchy"
     {
         area(Processing)
         {
+            action(ChooseRecipient)
+            {
+                Caption = 'Вибрати отримувача';
+                ApplicationArea = All;
+                Image = Customer;
+                Enabled = CanChooseRecipient;
+                ToolTip = 'Вибрати отримувача конкретного виробничого факту без заявки.';
+                trigger OnAction()
+                var
+                    Resolver: Codeunit "SI Prok Recipient Resolver";
+                begin
+                    if Resolver.Choose(Rec."Fact Entry No.") then begin
+                        CurrPage.Update(false);
+                    end;
+                end;
+            }
+
             action(ExportPlanFact)
             {
                 ApplicationArea = All;
@@ -113,6 +130,7 @@ page 57220 "SI Prok Fact Hierarchy"
         }
         area(Promoted)
         {
+            actionref(ChooseRecipientPromoted; ChooseRecipient) { }
             actionref(ExportPlanFactPromoted; ExportPlanFact) { }
             actionref(ExportPeriodPlanFactPromoted; ExportPeriodPlanFact) { }
             actionref(RefreshHierarchyPromoted; RefreshHierarchy) { }
@@ -125,7 +143,14 @@ page 57220 "SI Prok Fact Hierarchy"
     end;
 
     trigger OnAfterGetCurrRecord()
+    var
+        Fact: Record "SI Prok Production Fact";
+        Resolver: Codeunit "SI Prok Recipient Resolver";
     begin
+        CanChooseRecipient := false;
+        if Rec."Node Type" = Rec."Node Type"::Fact then
+            if Fact.Get(Rec."Fact Entry No.") then
+                CanChooseRecipient := Resolver.CanChoose(Fact);
         CanExport := ((Rec."Node Type" = Rec."Node Type"::Request) and
             (Rec."Request Scope" <> Rec."Request Scope"::None) and Rec."Has Facts") or
             ((Rec."Node Type" = Rec."Node Type"::Unlinked) and Rec."Has Facts") or
@@ -462,5 +487,6 @@ page 57220 "SI Prok Fact Hierarchy"
 
     var
         CanExport: Boolean;
+        CanChooseRecipient: Boolean;
         NextEntryNo: Integer;
 }

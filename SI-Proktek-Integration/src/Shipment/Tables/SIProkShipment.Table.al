@@ -54,6 +54,11 @@ table 57142 "SI Prok Shipment"
         field(199; "Shipped By Manual"; Boolean) { Caption = 'Відвантажив: ручний вибір'; Editable = false; }
         field(200; "Received By Manual"; Boolean) { Caption = 'Прийняв: ручний вибір'; Editable = false; }
         field(201; "Document Snapshot Status"; Code[30]) { Caption = 'Стан реквізитів'; Editable = false; }
+        field(203; "Recipient Type"; Enum "SI Prok Recipient Type") { Caption = 'Тип отримувача'; Editable = false; }
+        field(204; "Delivery Customer No."; Code[20]) { Caption = 'Клієнт доставки'; Editable = false; }
+        field(205; "Delivery Ship-to Code"; Code[10]) { Caption = 'Код адреси доставки'; Editable = false; }
+        field(206; "Received By Contact No."; Code[20]) { Caption = 'Контакт отримувача'; Editable = false; }
+        field(207; "Delivery Recipient Name"; Text[100]) { Caption = 'Отримувач'; Editable = false; }
         field(202; "Snapshot Created At"; DateTime) { Caption = 'Реквізити зафіксовано'; Editable = false; }
     }
     keys

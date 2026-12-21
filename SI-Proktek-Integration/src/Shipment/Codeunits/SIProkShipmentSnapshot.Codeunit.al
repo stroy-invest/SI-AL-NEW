@@ -4,6 +4,8 @@ codeunit 57197 "SI Prok Shipment Snapshot"
     procedure InitializeOpen(var Shipment: Record "SI Prok Shipment"; ResolveOperator: Boolean)
     var
         Site: Record "SI Construction Site";
+        Fact: Record "SI Prok Production Fact";
+        RecipientResolver: Codeunit "SI Prok Recipient Resolver";
         ItemRec: Record Item;
         Variant: Record "Item Variant";
         Employee: Record Employee;
@@ -31,8 +33,16 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         // The outbound Proktek Order uses the Supply Decision Line's site.
         // Reuse that exact authority here; allocation is an integrity check,
         // not an alternative source of the delivery site.
-        SiteReady := TryResolveShipmentSite(Shipment, Site, SiteIssue);
-        if SiteReady then begin
+        if (Shipment."Prod. Request Entry No." = 0) and
+           (Shipment."Recipient Type" = Shipment."Recipient Type"::None) then
+            if Fact.Get(Shipment."Production Fact Entry No.") then
+                RecipientResolver.ApplyToShipment(Fact, Shipment);
+        if (Shipment."Prod. Request Entry No." = 0) and
+           (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then
+            SiteReady := true
+        else
+            SiteReady := TryResolveShipmentSite(Shipment, Site, SiteIssue);
+        if SiteReady and (Shipment."Recipient Type" = Shipment."Recipient Type"::None) then begin
             if (Shipment."Delivery Site Code" <> '') and
                ((Shipment."Delivery Site Code" <> Site."Site Code") or
                 (Shipment."Delivery Project No." <> Site."Project No.")) then begin
@@ -61,7 +71,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
             end;
         end;
 
-        if SiteReady and (Shipment."Received By Employee No." = '') then begin
+        if SiteReady and (Shipment."Recipient Type" = Shipment."Recipient Type"::None) and (Shipment."Received By Employee No." = '') then begin
             EmployeeNo := FindSupervisor(Site, AsOfDate);
             if EmployeeNo = '' then
                 EmployeeNo := FindProjectManager(Site."Project No.", AsOfDate);
@@ -93,10 +103,20 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         Site: Record "SI Construction Site";
         Issue: Text;
         AddressText: Text[250];
+        Fact: Record "SI Prok Production Fact";
+        Resolver: Codeunit "SI Prok Recipient Resolver";
     begin
         Shipment.Get(ShipmentEntryNo);
         if Shipment.Status <> Shipment.Status::Open then
             Error('Оновлювати реквізити можна лише у відкритому документі.');
+        if (Shipment."Prod. Request Entry No." = 0) and
+           (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then begin
+            Fact.Get(Shipment."Production Fact Entry No.");
+            Resolver.ApplyToShipment(Fact, Shipment);
+            InitializeOpen(Shipment, true);
+            Shipment.Modify(true);
+            exit;
+        end;
         if not TryResolveShipmentSite(Shipment, Site, Issue) then
             Error('Не вдалося визначити майданчик: %1', Issue);
         if not TryGetSiteAddress(Site, AddressText, Issue) then
@@ -131,6 +151,8 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         Shipment.Get(ShipmentEntryNo);
         if Shipment.Status <> Shipment.Status::Open then
             Error('Змінювати підписантів можна лише у відкритому документі.');
+        if not IsShipper and (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then
+            Error('Змініть отримувача у виробничому факті дією «Вибрати отримувача».');
         Employee.Get(EmployeeNo);
         if IsShipper then begin
             Shipment."Shipped By Employee No." := Employee."No.";
@@ -204,7 +226,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         exit(true);
     end;
 
-    local procedure TryGetSiteAddress(Site: Record "SI Construction Site"; var AddressText: Text[250]; var Reason: Text): Boolean
+    procedure TryGetSiteAddress(Site: Record "SI Construction Site"; var AddressText: Text[250]; var Reason: Text): Boolean
     var
         Project: Record Job;
         ShipTo: Record "Ship-to Address";
@@ -250,7 +272,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         exit(Candidate);
     end;
 
-    local procedure FindSupervisor(Site: Record "SI Construction Site"; AsOfDate: Date): Code[20]
+    procedure FindSupervisor(Site: Record "SI Construction Site"; AsOfDate: Date): Code[20]
     var
         Assignment: Record "SI Site Assignment";
         Role: Record "SI Project Role";
@@ -286,7 +308,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
 
     // SH-03.3.1: fallback to a valid ProjectManager assignment on shipment date.
     // Prefer a single primary assignment; never pick arbitrarily if ambiguous.
-    local procedure FindProjectManager(ProjectNo: Code[20]; AsOfDate: Date): Code[20]
+    procedure FindProjectManager(ProjectNo: Code[20]; AsOfDate: Date): Code[20]
     var
         Assignment: Record "SI Project Assignment";
         Role: Record "SI Project Role";
@@ -328,6 +350,8 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         Shipment.Get(ShipmentEntryNo);
         if Shipment.Status <> Shipment.Status::Open then
             Error('Очищати підписантів можна лише у відкритому документі.');
+        if not IsShipper and (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then
+            Error('Змініть отримувача у виробничому факті дією «Вибрати отримувача».');
 
         if IsShipper then begin
             Clear(Shipment."Shipped By Employee No.");
@@ -340,7 +364,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         end;
 
         // No InitializeOpen here: it would immediately refill the cleared field.
-        if Shipment."Delivery Site Code" = '' then
+        if (Shipment."Delivery Site Code" = '') and (Shipment."Recipient Type" = Shipment."Recipient Type"::None) then
             Shipment."Document Snapshot Status" := 'SITE_UNRESOLVED'
         else
             if Shipment."Delivery Address" = '' then
@@ -355,7 +379,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         Shipment.Modify(true);
     end;
 
-    local procedure ShortName(Employee: Record Employee): Text[100]
+    procedure ShortName(Employee: Record Employee): Text[100]
     var
         InitialsText: Text;
         ResultText: Text;
@@ -376,7 +400,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         exit(CopyStr(ResultText, 1, 100));
     end;
 
-    local procedure MakeAddress(City: Text; Address: Text; Address2: Text): Text[250]
+    procedure MakeAddress(City: Text; Address: Text; Address2: Text): Text[250]
     var
         ResultText: Text;
     begin

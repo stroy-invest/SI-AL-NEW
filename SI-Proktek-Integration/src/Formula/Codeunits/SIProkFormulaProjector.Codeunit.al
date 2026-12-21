@@ -1,4 +1,4 @@
-using STROYINVEST.ConcreteRecipeEngine;
+﻿using STROYINVEST.ConcreteRecipeEngine;
 
 codeunit 57060 "SI Prok Formula Projector"
 {
@@ -194,13 +194,25 @@ codeunit 57060 "SI Prok Formula Projector"
         ProktekFormulaIndex: BigInteger;
         ProktekFormulaUUID: Guid;
         FormulaActive: Boolean): Text
+    begin
+        exit(BuildRecipeFormulaSaveRequest(SessionGuid, Recipe, RecipeRevision,
+            ProktekFormulaIndex, ProktekFormulaUUID, FormulaActive, true));
+    end;
+
+    procedure BuildRecipeFormulaSaveRequest(
+        SessionGuid: Guid;
+        Recipe: Record "SI Concrete Recipe";
+        RecipeRevision: Record "SI Concrete Recipe Revision";
+        ProktekFormulaIndex: BigInteger;
+        ProktekFormulaUUID: Guid;
+        FormulaActive: Boolean;
+        IncludeDesignCode: Boolean): Text
     var
         RootJson: JsonObject;
         FormulaJson: JsonObject;
         RecipeMaterials: JsonArray;
         PlantIds: JsonArray;
         Item: Record Item;
-        FormulaCode: Text;
         FormulaName: Text;
         ResultJson: Text;
         NullGuid: Guid;
@@ -220,8 +232,6 @@ codeunit 57060 "SI Prok Formula Projector"
         if FormulaName = '' then
             FormulaName := Item.Description;
         FormulaName := StrSubstNo('%1 v.%2', FormulaName, RecipeRevision."Revision No.");
-        RecipeRevision.TestField("Proktek Number");
-        FormulaCode := RecipeRevision."Proktek Number";
 
         RecipeMaterials := BuildRecipeMaterialsArray(
             Recipe,
@@ -240,7 +250,9 @@ codeunit 57060 "SI Prok Formula Projector"
             FormulaJson.Add('uuid', Format(NullGuid, 0, 4))
         else
             FormulaJson.Add('uuid', Format(ProktekFormulaUUID, 0, 4));
-        FormulaJson.Add('recete_kod', FormulaCode);
+        // Design Code is publication data, not a lifecycle identifier.
+        if IncludeDesignCode and (RecipeRevision."Proktek Number" <> '') then
+            FormulaJson.Add('recete_kod', RecipeRevision."Proktek Number");
         FormulaJson.Add('erp_kod', StrSubstNo('%1|%2', Recipe."Production BOM No.", RecipeRevision."Production BOM Version Code"));
         FormulaJson.Add('ad', FormulaName);
 
