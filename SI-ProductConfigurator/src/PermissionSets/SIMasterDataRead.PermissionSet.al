@@ -113,6 +113,8 @@ permissionset 53003 "SI MASTER DATA READ"
         page "SI Prod. Families Part" = X,
         page "SI Product Config. Card" = X,
         page "SI Product Configs." = X,
+        page "SI Product Config Workspace" = X,
+        page "SI Product Wizard V2" = X,
         page "SI Product Configs Part" = X,
         page "SI Product Families" = X,
         page "SI Product Family Card" = X,

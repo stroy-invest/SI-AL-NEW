@@ -2,9 +2,10 @@ controladdin "SI Product Config Tree"
 {
     RequestedHeight = 620;
     RequestedWidth = 1100;
-    MinimumHeight = 400;
-    MinimumWidth = 700;
+    MinimumHeight = 300;
+    MinimumWidth = 360;
     VerticalStretch = true;
+    VerticalShrink = true;
     HorizontalStretch = true;
 
     Scripts = 'src/ControlAddIns/SIProductConfigTree.js';
@@ -16,6 +17,8 @@ controladdin "SI Product Config Tree"
     event NodeCommand(CommandName: Text; ConfigurationNo: Text);
 
     procedure RenderTree(TreeJson: Text);
+    procedure RenderDetails(DetailsJson: Text);
+    procedure ToggleDetails();
     procedure ExpandAll();
     procedure CollapseAll();
 }

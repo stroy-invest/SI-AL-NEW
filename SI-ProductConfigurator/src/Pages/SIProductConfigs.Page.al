@@ -4,7 +4,7 @@ page 53006 "SI Product Configs."
     SourceTable = "SI Product Config.";
     ApplicationArea = All;
     UsageCategory = Administration;
-    Caption = 'Конфігурації продуктів';
+    Caption = 'Конфігурації продуктів (legacy)';
     DataCaptionExpression = '';
     Editable = false;
 
@@ -30,6 +30,7 @@ page 53006 "SI Product Configs."
                         Rec.Get(SelectedConfigurationNo);
                     UpdatePageState();
                     CurrPage.Update(false);
+                    RenderDetails();
                 end;
 
                 trigger NodeOpen(ConfigurationNo: Text)
@@ -39,18 +40,33 @@ page 53006 "SI Product Configs."
                     if ConfigurationNo = '' then
                         exit;
                     ProductConfig.Get(ConfigurationNo);
-                    Page.Run(Page::"SI Product Config. Card", ProductConfig);
+                    Page.RunModal(Page::"SI Product Config. Card", ProductConfig);
+                    RefreshConfigurationTree();
                 end;
 
 
                 trigger NodeCommand(CommandName: Text; ConfigurationNo: Text)
                 var
                     ERPProjectionMgt: Codeunit "SI ERP Projection Mgt.";
+                    Projection: Record "SI Config. ERP Projection";
+                    Item: Record Item;
+                    ItemVariant: Record "Item Variant";
                 begin
                     if ConfigurationNo = '' then
                         exit;
 
                     case LowerCase(CommandName) of
+                        'openitem':
+                            if Projection.Get(ConfigurationNo) then
+                                if Item.Get(Projection."Item No.") then
+                                    Page.Run(Page::"Item Card", Item);
+                        'openvariant':
+                            if Projection.Get(ConfigurationNo) then
+                                if ItemVariant.Get(Projection."Item No.", Projection."Variant Code") then begin
+                                    ItemVariant.SetRange("Item No.", Projection."Item No.");
+                                    ItemVariant.SetRange(Code, Projection."Variant Code");
+                                    Page.Run(Page::"Item Variants", ItemVariant);
+                                end;
                         'view':
                             ERPProjectionMgt.OpenPreview(CopyStr(ConfigurationNo, 1, 20));
                         'delete':
@@ -93,6 +109,18 @@ page 53006 "SI Product Configs."
                         Page.Run(Page::"SI Product Configs List");
                     end;
                 }
+            }
+
+            action(ToggleDetails)
+            {
+                ApplicationArea = All;
+                Caption = 'Показати/сховати деталі';
+                Image = View;
+                trigger OnAction()
+                begin
+                    if TreeReady then
+                        CurrPage.ConfigurationTree.ToggleDetails();
+                end;
             }
 
             group(Tree)
@@ -218,6 +246,9 @@ page 53006 "SI Product Configs."
                 actionref(OpenListView_Promoted; OpenListView)
                 {
                 }
+                actionref(ToggleDetails_Promoted; ToggleDetails)
+                {
+                }
             }
 
             group(Tree_Process)
@@ -263,8 +294,17 @@ page 53006 "SI Product Configs."
 
     local procedure RenderTree()
     begin
-        if TreeReady then
+        if TreeReady then begin
+            if SelectedConfigurationNo <> '' then
+                if not Rec.Get(SelectedConfigurationNo) then begin
+                    Clear(SelectedConfigurationNo);
+                    Clear(SelectedNodeType);
+                    Clear(Rec);
+                end;
+            UpdatePageState();
             CurrPage.ConfigurationTree.RenderTree(GetTreeJson());
+            RenderDetails();
+        end;
     end;
 
     procedure RefreshConfigurationTree()
@@ -274,6 +314,92 @@ page 53006 "SI Product Configs."
         UpdatePageState();
         CurrPage.Update(false);
         RenderTree();
+    end;
+
+    local procedure RenderDetails()
+    var
+        Config: Record "SI Product Config.";
+        ConfigValue: Record "SI Product Config. Value";
+        Parameter: Record "SI Product Parameter";
+        Projection: Record "SI Config. ERP Projection";
+        Data: JsonObject;
+        Sections: JsonArray;
+        Rows: JsonArray;
+        CaptionText: Text;
+        UnitText: Text;
+        Payload: Text;
+    begin
+        if not TreeReady then
+            exit;
+        Data.Add('configNo', SelectedConfigurationNo);
+        if (SelectedConfigurationNo <> '') and Config.Get(SelectedConfigurationNo) then begin
+            Data.Add('title', Config.Description);
+            AddDetailRow(Rows, 'Код', Config."No.", '');
+            AddDetailRow(Rows, 'Сімейство', Config."Family Code", '');
+            if Config."Base Item No." = '' then
+                AddDetailRow(Rows, 'Тип', 'Товар', '')
+            else
+                AddDetailRow(Rows, 'Тип', 'Варіант', '');
+            AddDetailRow(Rows, 'Статус', Format(Config.Status), '');
+            AddDetailRow(Rows, 'Заблоковано', Format(Config.Blocked), '');
+            AddDetailRow(Rows, 'Результат перевірки', Config."Validation Message", '');
+            AddDetailSection(Sections, Rows, 'Загальна інформація');
+            ConfigValue.SetCurrentKey("Configuration No.", "Parameter Order", "Parameter Code");
+            ConfigValue.SetRange("Configuration No.", Config."No.");
+            if ConfigValue.FindSet() then
+                repeat
+                    CaptionText := ConfigValue."Parameter Code";
+                    UnitText := '';
+                    if Parameter.Get(ConfigValue."Parameter Code") then begin
+                        if Parameter.Description <> '' then
+                            CaptionText := Parameter.Description;
+                        UnitText := Parameter."Unit of Measure Code";
+                    end;
+                    AddDetailRow(Rows, CaptionText, ConfigValue."Display Value", UnitText);
+                until ConfigValue.Next() = 0;
+            AddDetailSection(Sections, Rows, 'Параметри конфігурації');
+            AddDetailRow(Rows, 'Готовність', GetProjectionReadinessStatus(Config."No."), '');
+            if Projection.Get(Config."No.") then begin
+                Projection.CalcFields("Item Description", "Variant Description");
+                AddDetailRow(Rows, 'Статус', Format(Projection.Status), '');
+                AddDetailRow(Rows, 'Код товару', Projection."Item No.", '');
+                Data.Add('itemNo', Projection."Item No.");
+                Data.Add('variantCode', Projection."Variant Code");
+                AddDetailRow(Rows, 'Товар', Projection."Item Description", '');
+                AddDetailRow(Rows, 'Код варіанта', Projection."Variant Code", '');
+                AddDetailRow(Rows, 'Варіант', Projection."Variant Description", '');
+                AddDetailRow(Rows, 'Базова одиниця вимірювання', Projection."Base UoM Code", '');
+                AddDetailRow(Rows, 'Остання помилка', Projection."Last Error", '');
+            end else
+                AddDetailRow(Rows, 'Проєкція', 'Не створено', '');
+            AddDetailSection(Sections, Rows, 'ERP-проєкція');
+            AddDetailRow(Rows, 'Створено', FormatDateTime(Config.SystemCreatedAt), '');
+            AddDetailRow(Rows, 'Змінено', FormatDateTime(Config.SystemModifiedAt), '');
+            AddDetailSection(Sections, Rows, 'Системна інформація');
+        end;
+        Data.Add('sections', Sections);
+        Data.WriteTo(Payload);
+        CurrPage.ConfigurationTree.RenderDetails(Payload);
+    end;
+
+    local procedure AddDetailRow(var Rows: JsonArray; CaptionText: Text; ValueText: Text; UnitText: Text)
+    var
+        Row: JsonObject;
+    begin
+        Row.Add('caption', CaptionText);
+        Row.Add('value', ValueText);
+        Row.Add('unit', UnitText);
+        Rows.Add(Row);
+    end;
+
+    local procedure AddDetailSection(var Sections: JsonArray; var Rows: JsonArray; CaptionText: Text)
+    var
+        Section: JsonObject;
+    begin
+        Section.Add('caption', CaptionText);
+        Section.Add('rows', Rows);
+        Sections.Add(Section);
+        Clear(Rows);
     end;
 
     local procedure GetTreeJson(): Text
@@ -385,9 +511,7 @@ page 53006 "SI Product Configs."
             '","status":"' + JsonEscape(Format(ProductConfig.Status)) +
             '","readinessStatus":"' + JsonEscape(GetProjectionReadinessStatus(ProductConfig."No.")) +
             '","canDeleteProjection":' + BooleanToJson(ERPProjectionMgt.CanDeleteProjection(ProductConfig."No.")) +
-            ',"approvedBy":"' + JsonEscape(ProductConfig."Approved By") +
-            '","approvedAt":"' + JsonEscape(FormatDateTime(ProductConfig."Approved At")) +
-            '","createdAt":"' + JsonEscape(FormatDateTime(ProductConfig.SystemCreatedAt)) +
+            ',"createdAt":"' + JsonEscape(FormatDateTime(ProductConfig.SystemCreatedAt)) +
             '","modifiedAt":"' + JsonEscape(FormatDateTime(ProductConfig.SystemModifiedAt)) +
             '","children":' + ChildrenJson + '}');
     end;

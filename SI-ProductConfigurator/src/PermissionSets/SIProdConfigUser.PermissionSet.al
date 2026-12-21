@@ -53,6 +53,8 @@ permissionset 53001 "SI PROD CONFIG USER"
 
         // End-user UI.
         page "SI Product Configs." = X,
+        page "SI Product Config Workspace" = X,
+        page "SI Product Wizard V2" = X,
         page "SI Product Configs List" = X,
         page "SI Product Config. Card" = X,
         page "SI Product Config. Wizard" = X,

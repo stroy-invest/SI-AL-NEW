@@ -2,6 +2,20 @@ codeunit 53003 "SI Validation Engine"
 {
     [TryFunction]
     procedure TryValidateConfiguration(ConfigurationNo: Code[20])
+    begin
+        ValidateConfigurationFields(ConfigurationNo);
+        CheckDuplicate(ConfigurationNo);
+    end;
+
+    [TryFunction]
+    procedure TryValidateForWizard(ConfigurationNo: Code[20]; var DuplicateNo: Code[20])
+    begin
+        Clear(DuplicateNo);
+        ValidateConfigurationFields(ConfigurationNo);
+        DuplicateNo := FindDuplicate(ConfigurationNo);
+    end;
+
+    local procedure ValidateConfigurationFields(ConfigurationNo: Code[20])
     var
         ProductConfig: Record "SI Product Config.";
         ProductFamily: Record "SI Product Family";
@@ -31,10 +45,19 @@ codeunit 53003 "SI Validation Engine"
         ValidateMandatoryParameters(ProductConfig);
         ValidateExistingValues(ProductConfig);
         ValidateIdentityModel(ProductConfig);
-        CheckDuplicate(ConfigurationNo);
     end;
 
     procedure CheckDuplicate(ConfigurationNo: Code[20])
+    var
+        DuplicateNo: Code[20];
+        ActionCaption: Text;
+    begin
+        DuplicateNo := FindDuplicate(ConfigurationNo);
+        if DuplicateNo <> '' then
+            Error('%1', GetDuplicateMessage(DuplicateNo, ActionCaption));
+    end;
+
+    local procedure FindDuplicate(ConfigurationNo: Code[20]): Code[20]
     var
         ProductConfig: Record "SI Product Config.";
         DuplicateConfig: Record "SI Product Config.";
@@ -50,7 +73,7 @@ codeunit 53003 "SI Validation Engine"
             NamingEngine.BuildHash(CompositeKeyText);
 
         if CompositeHashText = '' then
-            exit;
+            exit('');
 
         DuplicateConfig.SetCurrentKey("Composite Key Hash");
         DuplicateConfig.SetRange(
@@ -67,11 +90,94 @@ codeunit 53003 "SI Validation Engine"
         if DuplicateConfig.FindSet() then
             repeat
                 if DuplicateConfig."Composite Key" = CompositeKeyText then
-                    Error(
-                        DuplicateConfigurationErr,
-                        ConfigurationNo,
-                        DuplicateConfig."No.");
+                    exit(DuplicateConfig."No.");
             until DuplicateConfig.Next() = 0;
+        exit('');
+    end;
+
+    procedure NotifyDuplicate(DuplicateNo: Code[20])
+    var
+        DuplicateNotice: Notification;
+        ActionCaption: Text;
+        NoticeText: Text;
+    begin
+        NoticeText := GetDuplicateMessage(DuplicateNo, ActionCaption);
+        DuplicateNotice.Scope := NotificationScope::LocalScope;
+        DuplicateNotice.Message := NoticeText;
+        DuplicateNotice.SetData('ConfigurationNo', DuplicateNo);
+        DuplicateNotice.AddAction(ActionCaption, Codeunit::"SI Validation Engine", 'OpenDuplicate');
+        DuplicateNotice.Send();
+    end;
+
+    procedure ConfirmDuplicate(DuplicateNo: Code[20])
+    var
+        ActionCaption: Text;
+        NoticeText: Text;
+    begin
+        NoticeText := GetDuplicateMessage(DuplicateNo, ActionCaption);
+        if Confirm('%1\\%2?', false, NoticeText, ActionCaption) then
+            OpenDuplicateByNo(DuplicateNo);
+    end;
+
+    local procedure GetDuplicateMessage(DuplicateNo: Code[20]; var ActionCaption: Text): Text
+    var
+        Config: Record "SI Product Config.";
+        Projection: Record "SI Config. ERP Projection";
+        Item: Record Item;
+        Variant: Record "Item Variant";
+        ProductName: Text;
+    begin
+        Config.Get(DuplicateNo);
+        ProductName := Config.Description;
+        if ProductName = '' then
+            ProductName := Config."Family Code";
+        ActionCaption := 'Відкрити конфігурацію';
+        if Projection.Get(DuplicateNo) then
+            if Item.Get(Projection."Item No.") then begin
+                if Projection."Variant Code" = '' then begin
+                    ActionCaption := 'Відкрити товар';
+                    exit(StrSubstNo('Поточна конфігурація дублює конфігурацію наявного товару %1.', Item.Description));
+                end;
+                if Variant.Get(Item."No.", Projection."Variant Code") then begin
+                    ActionCaption := 'Відкрити варіант товару';
+                    exit(StrSubstNo('Поточна конфігурація дублює конфігурацію наявного варіанта товару %1.', ProductName));
+                end;
+            end;
+        exit(StrSubstNo('Поточна конфігурація дублює наявну конфігурацію %1.', ProductName));
+    end;
+
+    procedure OpenDuplicate(DuplicateNotice: Notification)
+    var
+        DuplicateNo: Code[20];
+    begin
+        DuplicateNo := CopyStr(DuplicateNotice.GetData('ConfigurationNo'), 1, MaxStrLen(DuplicateNo));
+        OpenDuplicateByNo(DuplicateNo);
+    end;
+
+    local procedure OpenDuplicateByNo(DuplicateNo: Code[20])
+    var
+        Config: Record "SI Product Config.";
+        Projection: Record "SI Config. ERP Projection";
+        Item: Record Item;
+        Variant: Record "Item Variant";
+    begin
+        if Projection.Get(DuplicateNo) then
+            if Item.Get(Projection."Item No.") then begin
+                if Projection."Variant Code" = '' then begin
+                    Page.Run(Page::"Item Card", Item);
+                    exit;
+                end;
+                if Variant.Get(Item."No.", Projection."Variant Code") then begin
+                    Variant.SetRange("Item No.", Item."No.");
+                    Variant.SetRange(Code, Projection."Variant Code");
+                    Page.Run(Page::"Item Variants", Variant);
+                    exit;
+                end;
+            end;
+        if Config.Get(DuplicateNo) then
+            Page.Run(Page::"SI Product Config. Card", Config)
+        else
+            Message('Наявну конфігурацію вже видалено.');
     end;
 
     procedure CheckRebuildAllowed(
@@ -375,9 +481,6 @@ codeunit 53003 "SI Validation Engine"
 
         BaseItemCategoryMismatchErr: Label
             'Базовий товар %1 належить до категорії %2, але сімейство налаштовано для категорії %3.';
-
-        DuplicateConfigurationErr: Label
-            'Конфігурація %1 дублює наявну конфігурацію %2.';
 
         ItemCategoryRequiredErr: Label
             'Не визначено категорію товару Business Central.';

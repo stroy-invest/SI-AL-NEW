@@ -127,6 +127,8 @@ permissionset 53002 "SI MASTER DATA ADMIN"
         page "SI Product Config. Card" = X,
         page "SI Product Config. Wizard" = X,
         page "SI Product Configs." = X,
+        page "SI Product Config Workspace" = X,
+        page "SI Product Wizard V2" = X,
         page "SI Product Configs Part" = X,
         page "SI Product Families" = X,
         page "SI Product Family Card" = X,
