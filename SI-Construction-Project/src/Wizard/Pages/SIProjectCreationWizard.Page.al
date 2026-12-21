@@ -89,6 +89,7 @@ page 60024 "SI Project Creation Wizard"
                 {
                     ApplicationArea = All;
                     Caption = 'Виконроб';
+                    ShowMandatory = true;
                     trigger OnLookup(var Text: Text): Boolean
                     begin
                         SelectEligibleEmployee("SI Project Role Purpose"::SiteSupervisor, SiteForemanNo, Rec."Starting Date");
@@ -420,8 +421,8 @@ page 60024 "SI Project Creation Wizard"
         WizardSites.TestField(County);
         WizardSites.TestField(City);
         WizardSites.TestField(Address);
-        if WizardSites."Foreman No." <> '' then
-            ValidateEligibleEmployee("SI Project Role Purpose"::SiteSupervisor, WizardSites."Foreman No.", Rec."Starting Date");
+        WizardSites.TestField("Foreman No.");
+        ValidateEligibleEmployee("SI Project Role Purpose"::SiteSupervisor, WizardSites."Foreman No.", Rec."Starting Date");
     end;
 
     local procedure ValidateWizardSites()
@@ -438,6 +439,8 @@ page 60024 "SI Project Creation Wizard"
             WizardSites.TestField(County);
             WizardSites.TestField(City);
             WizardSites.TestField(Address);
+            WizardSites.TestField("Foreman No.");
+            ValidateEligibleEmployee("SI Project Role Purpose"::SiteSupervisor, WizardSites."Foreman No.", Rec."Starting Date");
             if WizardSites."Default" then
                 DefaultCount += 1;
         until WizardSites.Next() = 0;

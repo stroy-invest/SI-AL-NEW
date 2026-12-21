@@ -22,6 +22,7 @@ page 60025 "SI Project Wizard Sites"
                 field("Foreman No."; Rec."Foreman No.")
                 {
                     ApplicationArea = All;
+                    ShowMandatory = true;
                     trigger OnLookup(var Text: Text): Boolean
                     begin
                         SelectForeman();
@@ -162,8 +163,8 @@ page 60025 "SI Project Wizard Sites"
                 Rec.TestField(County);
                 Rec.TestField(City);
                 Rec.TestField(Address);
-                if Rec."Foreman No." <> '' then
-                    ValidateForeman(Rec."Foreman No.");
+                Rec.TestField("Foreman No.");
+                ValidateForeman(Rec."Foreman No.");
                 if Rec."Default" then
                     DefaultCount += 1;
             until Rec.Next() = 0;

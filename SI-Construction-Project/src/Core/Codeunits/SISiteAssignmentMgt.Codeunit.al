@@ -1,5 +1,30 @@
 codeunit 60005 "SI Site Assignment Mgt."
 {
+    procedure AssignNewSiteForeman(Site: Record "SI Construction Site"; EmployeeNo: Code[20]; FromDate: Date)
+    var
+        Assignment: Record "SI Site Assignment";
+        Role: Record "SI Project Role";
+        ProjectAssignmentMgt: Codeunit "SI Project Assignment Mgt.";
+    begin
+        if EmployeeNo = '' then
+            Error('Вкажіть виконроба будівельного майданчика.');
+        ProjectAssignmentMgt.RequireRoleByPurpose("SI Project Role Purpose"::SiteSupervisor, Role);
+        Assignment.LockTable();
+        Assignment.SetRange("Project No.", Site."Project No.");
+        Assignment.SetRange("Site Code", Site."Site Code");
+        if not Assignment.IsEmpty() then
+            Error('Майданчик уже має призначення співробітників.');
+        Assignment.Init();
+        Assignment."Project No." := Site."Project No.";
+        Assignment."Site Code" := Site."Site Code";
+        Assignment."Line No." := 10000;
+        Assignment.Validate("Role Code", Role.Code);
+        Assignment.Validate("Employee No.", EmployeeNo);
+        Assignment.Validate("Valid From", FromDate);
+        Assignment.Primary := true;
+        Assignment.Insert(true);
+    end;
+
     procedure ValidateAssignment(Assignment: Record "SI Site Assignment")
     var
         Site: Record "SI Construction Site";

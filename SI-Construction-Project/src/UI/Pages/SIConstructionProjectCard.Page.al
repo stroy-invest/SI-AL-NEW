@@ -324,6 +324,7 @@ page 60011 "SI Construction Project Card"
         SiteToOpen: Record "SI Construction Site";
         SiteMgt: Codeunit "SI Construction Site Mgt.";
         NewSiteDialog: Page "SI New Construction Site";
+        AssignmentMgt: Codeunit "SI Site Assignment Mgt.";
         ProjectNo: Code[20];
         NewSiteCode: Code[20];
     begin
@@ -348,6 +349,7 @@ page 60011 "SI Construction Project Card"
             NewSiteDialog.GetSiteName(),
             NewSiteDialog.GetSiteDescription(),
             CreatedSite);
+        AssignmentMgt.AssignNewSiteForeman(CreatedSite, NewSiteDialog.GetForemanNo(), WorkDate());
         NewSiteCode := CreatedSite."Site Code";
 
         // Finish the INSERT, then resolve the exact persisted Site again by full PK

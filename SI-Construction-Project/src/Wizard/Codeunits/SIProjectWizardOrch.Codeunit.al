@@ -47,6 +47,7 @@ codeunit 60026 "SI Project Wizard Orch"
             Sites.TestField(Address);
             if Sites."Default" then
                 DefaultCount += 1;
+            Sites.TestField("Foreman No.");
             if Sites."Foreman No." <> '' then begin
                 if ForemanRole.Code = '' then
                     FindPurposeRole("SI Project Role Purpose"::SiteSupervisor, ForemanRole);
