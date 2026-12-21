@@ -1,4 +1,4 @@
-namespace STROYINVEST.ConcreteRecipeEngine;
+﻿namespace STROYINVEST.ConcreteRecipeEngine;
 
 codeunit 62201 "SI Recipe Lifecycle Mgt."
 {
@@ -54,7 +54,7 @@ codeunit 62201 "SI Recipe Lifecycle Mgt."
         NewRevision.Validate("Recipe No.", SourceRevision."Recipe No.");
         NewRevision."Source Revision No." := SourceRevision."Revision No.";
         NewRevision."Recipe Purpose" := SourceRevision."Recipe Purpose";
-        // Proktek Number deliberately NOT copied: unique per revision.
+        // Proktek Number deliberately NOT copied: optional plant-facing value; enter independently if needed.
         NewRevision."Validity Type" := SourceRevision."Validity Type";
         NewRevision.Season := SourceRevision.Season;
         NewRevision."Cement Manufacturer Code" := SourceRevision."Cement Manufacturer Code";

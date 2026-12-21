@@ -1,4 +1,4 @@
-namespace STROYINVEST.ConcreteRecipeEngine;
+﻿namespace STROYINVEST.ConcreteRecipeEngine;
 
 using Microsoft.Manufacturing.ProductionBOM;
 
@@ -129,7 +129,7 @@ page 62103 "SI Recipe Revision Card"
                 field("Proktek Number"; Rec."Proktek Number")
                 {
                     ApplicationArea = All;
-                    Editable = false;
+                    Editable = true;
                 }
                 field("Source Revision No."; Rec."Source Revision No.")
                 {
@@ -234,27 +234,6 @@ page 62103 "SI Recipe Revision Card"
                 begin
                     AdminEdit := false;
                     CurrPage.Lines.Page.SetAdminEdit(false);
-                    CurrPage.Update(false);
-                end;
-            }
-            action(EnterProktekNumber)
-            {
-                Caption = 'Вписати номер';
-                ApplicationArea = All;
-                Image = Edit;
-                Enabled = ProktekNumberMissing;
-                ToolTip = 'Одноразово вписати номер рецептури для Proktek. Для передавання скористайтеся наявною дією «Передати в Proktek».';
-
-                trigger OnAction()
-                var
-                    NumberDialog: Page "SI Recipe Proktek No. Dialog";
-                    NewNumber: Text[20];
-                begin
-                    if NumberDialog.RunModal() <> Action::OK then
-                        exit;
-                    NewNumber := NumberDialog.GetNumber();
-                    Rec.SetProktekNumber(NewNumber);
-                    UpdateState();
                     CurrPage.Update(false);
                 end;
             }
@@ -463,7 +442,6 @@ page 62103 "SI Recipe Revision Card"
         IsDraft := Rec.Status = Rec.Status::Draft;
         IsCommercial := Rec."Recipe Purpose" = Rec."Recipe Purpose"::Commercial;
         IsTechnological := Rec."Recipe Purpose" = Rec."Recipe Purpose"::Technological;
-        ProktekNumberMissing := Rec."Proktek Number" = '';
         IsCertified := Rec.Status = Rec.Status::Certified;
         IsTemporaryDraft := IsDraft and (Rec."Validity Type" = Rec."Validity Type"::Temporary);
         CanDeactivate := (IsCertified or (Rec.Status = Rec.Status::Ready)) and (Rec."Administrative Status" = Rec."Administrative Status"::Active);
@@ -546,7 +524,6 @@ page 62103 "SI Recipe Revision Card"
         IsDraft: Boolean;
         IsCommercial: Boolean;
         IsTechnological: Boolean;
-        ProktekNumberMissing: Boolean;
         IsCertified: Boolean;
         IsTemporaryDraft: Boolean;
         CanDeactivate: Boolean;

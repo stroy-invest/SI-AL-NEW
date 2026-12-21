@@ -1,4 +1,4 @@
-namespace STROYINVEST.ConcreteRecipeEngine;
+﻿namespace STROYINVEST.ConcreteRecipeEngine;
 
 using Microsoft.Manufacturing.ProductionBOM;
 
@@ -96,7 +96,7 @@ table 62021 "SI Concrete Recipe Revision"
         field(18; "Proktek Number"; Text[20])
         {
             Caption = 'Номер у Proktek';
-            Editable = false;
+            Editable = true;
             ToolTip = 'Користувацький номер для операторського АРМ Proktek; не є ERP-ідентифікатором.';
         }
         field(20; "Source Revision No."; Integer)
@@ -185,11 +185,6 @@ table 62021 "SI Concrete Recipe Revision"
     begin
         if "Recipe Purpose" <> xRec."Recipe Purpose" then
             Error('Призначення рецептури не можна змінювати після створення ревізії.');
-        if AllowProktekNumberModify then begin
-            CheckProktekNumberOnlyChange();
-            exit;
-        end;
-
         if AllowLifecycleModify then
             exit;
 
@@ -198,8 +193,13 @@ table 62021 "SI Concrete Recipe Revision"
             exit;
         end;
 
-        if xRec.Status <> xRec.Status::Draft then
+        if xRec.Status <> xRec.Status::Draft then begin
+            if "Proktek Number" <> xRec."Proktek Number" then begin
+                CheckProktekNumberOnlyChange();
+                exit;
+            end;
             Error(ControlledRevisionModifyErr, "Recipe No.", "Revision No.");
+        end;
 
         if Status <> Status::Draft then
             Error(StatusChangeThroughLifecycleErr);
@@ -272,28 +272,14 @@ table 62021 "SI Concrete Recipe Revision"
     end;
 
     procedure SetProktekNumber(NewNumber: Text[20])
-    var
-        OtherRevision: Record "SI Concrete Recipe Revision";
     begin
         Get("Recipe No.", "Revision No.");
-        if "Proktek Number" <> '' then
-            Error('Номер Proktek для цієї редакції вже вписано.');
         NewNumber := CopyStr(DelChr(NewNumber, '<>', ' '), 1, MaxStrLen("Proktek Number"));
-        if NewNumber = '' then
-            Error('Вкажіть номер рецептури для Proktek.');
 
-        OtherRevision.SetFilter("Proktek Number", '<>%1', '');
-        if OtherRevision.FindSet() then
-            repeat
-                if UpperCase(OtherRevision."Proktek Number") = UpperCase(NewNumber) then
-                    Error('Номер Proktek %1 уже використано в рецептурі %2, редакція %3.',
-                        NewNumber, OtherRevision."Recipe No.", OtherRevision."Revision No.");
-            until OtherRevision.Next() = 0;
-
-        "Proktek Number" := NewNumber;
-        AllowProktekNumberModify := true;
+        if "Proktek Number" = NewNumber then
+            exit;
+        Validate("Proktek Number", NewNumber);
         Modify(true);
-        AllowProktekNumberModify := false;
     end;
 
     local procedure CheckProktekNumberOnlyChange()
@@ -472,7 +458,6 @@ table 62021 "SI Concrete Recipe Revision"
     end;
 
     var
-        AllowProktekNumberModify: Boolean;
         AllowLifecycleModify: Boolean;
         AllowAdminMetadataModify: Boolean;
         AdminMetadataOnlyErr: Label 'Адміністративний режим дозволяє змінювати лише метадані ревізії.';
