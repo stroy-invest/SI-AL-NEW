@@ -1,0 +1,32 @@
+{
+  "id": "f86e9910-7748-49ad-9cb8-19a2c1cfe8d2",
+  "name": "SI Test Data Toolkit",
+  "publisher": "STROYINVEST",
+  "version": "1.0.0.0",
+  "platform": "28.0.0.0",
+  "application": "28.0.0.0",
+  "idRanges": [
+    {
+      "from": 66000,
+      "to": 66099
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "29716061-69ed-45ef-a790-a2377e00f960",
+      "name": "SI Proktek Integration",
+      "publisher": "STROYINVEST",
+      "version": "1.1.0.4"
+    }
+  ],
+  "resourceExposurePolicy": {
+    "allowDebugging": true,
+    "allowDownloadingSource": true,
+    "includeSourceInSymbolFile": true
+  },
+  "runtime": "17.0",
+  "features": [
+    "NoImplicitWith",
+    "TranslationFile"
+  ]
+}
