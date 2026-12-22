@@ -33,8 +33,18 @@ page 57141 "SI Prok Driver Mappings"
                 trigger OnAction()
                 var
                     Sync: Codeunit "SI Prok Driver Sync Manager";
+                    Connection: Record "SI Prok Connection";
+                    ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
+                    ConnectionCode: Code[50];
                 begin
-                    Sync.SyncAll(Rec."Connection Code");
+                    ConnectionCode := Rec."Connection Code";
+                    // An empty mapping list has no current connection code.
+                    // Use the existing resolver, not a hard-coded environment.
+                    if ConnectionCode = '' then begin
+                        ConnectionMgt.GetActive(Connection);
+                        ConnectionCode := Connection.Code;
+                    end;
+                    Sync.SyncAll(ConnectionCode);
                     CurrPage.Update(false);
                 end;
             }
@@ -46,8 +56,15 @@ page 57141 "SI Prok Driver Mappings"
                 trigger OnAction()
                 var
                     Sync: Codeunit "SI Prok Driver Sync Manager";
+                    Mapping: Record "SI Prok Driver Mapping";
                 begin
-                    Sync.SyncOne(Rec."Connection Code", Rec."Employee No.");
+                    if Rec."Connection Code" = '' then
+                        Error('Спочатку виберіть водія в реєстрі зіставлень.');
+                    if not Mapping.Get(Rec."Connection Code", Rec."Driver UUID") then
+                        Error('Спочатку виберіть водія в реєстрі зіставлень.');
+                    if Mapping."Employee No." = '' then
+                        Error('Для вибраного водія не визначено співробітника BC.');
+                    Sync.SyncOne(Mapping."Connection Code", Mapping."Employee No.");
                     CurrPage.Update(false);
                 end;
             }
