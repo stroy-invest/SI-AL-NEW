@@ -23,14 +23,14 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         // REC-11: повторна передача зберігає останній відомий стан активації.
         // Не створюємо нову Formula та не показуємо діалог активації.
         if (Mapping."Proktek Internal Code" > 0) and (not IsNullGuid(Mapping."Proktek UUID")) then begin
-            SaveRevisionFormula(Connection, RecipeRevision, Mapping, Mapping."SI Proktek Active", true);
+            SaveRevisionFormula(Connection, RecipeRevision, Mapping, Mapping."SI Proktek Active");
             Message('Ревізію %1 рецептури %2 оновлено в Proktek. Стан активації збережено.',
                 RecipeRevision."Revision No.", RecipeRevision."Recipe No.");
             exit;
         end;
 
         // Первинна публікація: неактивна Formula + пропозиція активації.
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false, true);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false);
 
         if Confirm('Активувати цю рецептуру в Proktek?', false) then begin
             ActivateCore(RecipeRevision, true);
@@ -63,7 +63,7 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
                 RecipeRevision."Revision No.", RecipeRevision."Recipe No.") then
                 exit;
 
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, true, false);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, true);
         Message('Formula %1 для ревізії %2 активована в Proktek.', Mapping."Proktek Internal Code", RecipeRevision."Revision No.");
     end;
 
@@ -82,7 +82,7 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
             Mapping."Proktek Internal Code", RecipeRevision."Revision No.", RecipeRevision."Recipe No.") then
             exit;
 
-        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false, false);
+        SaveRevisionFormula(Connection, RecipeRevision, Mapping, false);
         Message('Formula %1 деактивована в Proktek.', Mapping."Proktek Internal Code");
     end;
 
@@ -134,8 +134,7 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         Connection: Record "SI Prok Connection";
         RecipeRevision: Record "SI Concrete Recipe Revision";
         var Mapping: Record "SI Prok Entity Mapping";
-        FormulaActive: Boolean;
-        IncludeDesignCode: Boolean)
+        FormulaActive: Boolean)
     var
         Recipe: Record "SI Concrete Recipe";
         RuntimeParam: Record "SI EDS Runtime Param" temporary;
@@ -153,9 +152,12 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
         Connection.TestField("EDS Provider Code");
 
         SessionGuid := AuthMgt.GetSessionGuid(Connection);
+        // SAVE-FORMULA sends a full Formula payload, also for activation/deactivation.
+        // Use the publication projection on every save so a populated BC Design Code
+        // is not omitted by a subsequent lifecycle operation.
         RequestBody := FormulaProjector.BuildRecipeFormulaSaveRequest(
             SessionGuid, Recipe, RecipeRevision,
-            Mapping."Proktek Internal Code", Mapping."Proktek UUID", FormulaActive, IncludeDesignCode);
+            Mapping."Proktek Internal Code", Mapping."Proktek UUID", FormulaActive);
 
         EDSOrchestrator.ExecuteProviderBody(
             Connection."EDS Service Code", 'SAVE-FORMULA', Connection."EDS Provider Code",
@@ -163,6 +165,15 @@ codeunit 57090 "SI Prok Recipe Formula Mgt."
 
         ResponseText := GetResponseText(ResponseBuffer);
         ApplySaveResponse(ResponseText, Connection, RecipeRevision, Mapping, FormulaActive);
+
+        // Do not roll back the mapping after a successful remote save.
+        // A missing/different returned code needs attention, not another create.
+        if (RecipeRevision."Proktek Number" <> '') and
+           (Mapping."Proktek Code" <> RecipeRevision."Proktek Number") then
+            Message(
+                'Proktek не підтвердив Design Code для ревізії %1 рецептури %2. Очікувалось: "%3"; отримано: "%4". Formula Index: %5. Перевірте Design Code у Proktek.',
+                RecipeRevision."Revision No.", RecipeRevision."Recipe No.", RecipeRevision."Proktek Number",
+                Mapping."Proktek Code", Mapping."Proktek Internal Code");
     end;
 
     local procedure ApplySaveResponse(
