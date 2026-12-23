@@ -8,6 +8,13 @@ codeunit 57242 "SI Prok Internal Cust Resolver"
         exit(Resolver.ResolveCustomer(Purpose));
     end;
 
+    procedure TryResolveForPurpose(Purpose: Code[30]; var CustomerNo: Code[20]): Boolean
+    var
+        Resolver: Codeunit "SI Internal Customer Resolver";
+    begin
+        exit(Resolver.TryResolveCustomer(Purpose, CustomerNo));
+    end;
+
     procedure ResolveTechnological(): Code[20]
     begin
         exit(ResolveForPurpose('TECH-RECIPE'));

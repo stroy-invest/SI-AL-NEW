@@ -26,6 +26,7 @@ page 57099 "SI Prok Raw API Response Card"
                 Caption = 'Приймання та обробка';
                 field("Processing Status"; Rec."Processing Status") { ApplicationArea = All; }
                 field("Intake Result"; Rec."Intake Result") { ApplicationArea = All; }
+                field("Awaiting Completion"; Rec."Awaiting Completion") { ApplicationArea = All; }
                 field("Production Fact Entry No."; Rec."Production Fact Entry No.") { ApplicationArea = All; }
             }
             group(Diagnostics)

@@ -678,6 +678,8 @@ codeunit 57222 "SI Prok Plan Fact Excel"
                 DriverName := Shipment."Driver Name";
             // Delivery point is deliberately blank until the mapping is verified.
         end;
+        if Fact."Manual Driver Name" <> '' then
+            DriverName := Fact."Manual Driver Name";
     end;
 
     local procedure BuildBCKey(ItemNo: Code[20]; VariantCode: Code[10]): Text[250]

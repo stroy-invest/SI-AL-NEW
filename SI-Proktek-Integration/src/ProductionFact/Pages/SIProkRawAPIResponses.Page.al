@@ -21,6 +21,7 @@ page 57098 "SI Prok Raw API Responses"
                 field("Production UUID"; Rec."Production UUID") { ApplicationArea = All; }
                 field("Capture Mode"; Rec."Capture Mode") { ApplicationArea = All; }
                 field("Intake Result"; Rec."Intake Result") { ApplicationArea = All; }
+                field("Awaiting Completion"; Rec."Awaiting Completion") { ApplicationArea = All; }
                 field("Production Fact Entry No."; Rec."Production Fact Entry No.") { ApplicationArea = All; }
                 field("Processing Status"; Rec."Processing Status") { ApplicationArea = All; }
                 field("Error Message"; Rec."Error Message") { ApplicationArea = All; }

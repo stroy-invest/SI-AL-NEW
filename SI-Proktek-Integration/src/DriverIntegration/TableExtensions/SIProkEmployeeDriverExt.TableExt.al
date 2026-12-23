@@ -9,7 +9,7 @@ tableextension 57146 "SI Prok Employee Driver Ext" extends Employee
         }
         field(57147; "SI Driver Tax ID"; Code[20])
         {
-            Caption = 'ІПН водія для Proktek';
+            Caption = '№ водійського посвідчення';
             DataClassification = EndUserIdentifiableInformation;
         }
     }

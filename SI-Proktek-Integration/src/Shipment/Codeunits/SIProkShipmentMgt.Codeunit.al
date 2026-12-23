@@ -11,6 +11,8 @@ codeunit 57145 "SI Prok Shipment Mgt."
         BOMVersion: Record "Production BOM Version";
         Mapping: Record "SI Prok Driver Mapping";
         Employee: Record Employee;
+        NamingMgt: Codeunit "SI Prok Naming Mgt.";
+        EmployeeDisplayName: Text[100];
         Root: JsonObject;
         Transport: JsonObject;
         Driver: JsonObject;
@@ -71,31 +73,41 @@ codeunit 57145 "SI Prok Shipment Mgt."
         // Do not mislabel the MES reported quantity as confirmed production.
         Shipment."Quantity M3" := Fact."Produced Quantity M3";
 
-        if Root.ReadFrom(Fact.GetCanonicalJson()) then
-            if Root.Get('transport', Token) and Token.IsObject() then begin
-                Transport := Token.AsObject();
-                if Transport.Get('driver', Token) and Token.IsObject() then begin
-                    Driver := Token.AsObject();
-                    if Driver.Get('name', Token) and Token.IsValue() then
-                        Shipment."Driver Name" := CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(Shipment."Driver Name"));
-                    if Driver.Get('uuid', Token) and Token.IsValue() then begin
-                        DriverUuidText := Token.AsValue().AsText();
-                        if Evaluate(DriverUuid, DriverUuidText) and not IsNullGuid(DriverUuid) then begin
-                            Shipment."Driver UUID" := DriverUuid;
-                            Mapping.SetRange("Connection Code", Fact."Connection Code");
-                            Mapping.SetRange("Driver UUID", DriverUuid);
-                            if Mapping.FindFirst() then
-                                DriverCode := Mapping."Employee No.";
+        // A confirmed manual selection is independent of the original MES driver
+        // (which may have been deleted/reassigned in Proktek).
+        if not IsNullGuid(Fact."Manual Driver UUID") then begin
+            Shipment."Driver UUID" := Fact."Manual Driver UUID";
+            Shipment."Employee No." := Fact."Manual Driver Employee No.";
+            Shipment."Driver Name" := Fact."Manual Driver Name";
+        end else begin
+            if Root.ReadFrom(Fact.GetCanonicalJson()) then
+                if Root.Get('transport', Token) and Token.IsObject() then begin
+                    Transport := Token.AsObject();
+                    if Transport.Get('driver', Token) and Token.IsObject() then begin
+                        Driver := Token.AsObject();
+                        if Driver.Get('name', Token) and Token.IsValue() then
+                            Shipment."Driver Name" := CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(Shipment."Driver Name"));
+                        if Driver.Get('uuid', Token) and Token.IsValue() then begin
+                            DriverUuidText := Token.AsValue().AsText();
+                            if Evaluate(DriverUuid, DriverUuidText) and not IsNullGuid(DriverUuid) then begin
+                                Shipment."Driver UUID" := DriverUuid;
+                                Mapping.SetRange("Connection Code", Fact."Connection Code");
+                                Mapping.SetRange("Driver UUID", DriverUuid);
+                                if Mapping.FindFirst() then
+                                    DriverCode := Mapping."Employee No.";
+                            end;
                         end;
+                        // Optional direct ERP code if Proktek ever sends Description 1.
+                        if (DriverCode = '') and Driver.Get('description1', Token) and Token.IsValue() then
+                            DriverCode := CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(DriverCode));
                     end;
-                    // Optional direct ERP code if Proktek ever sends Description 1.
-                    if (DriverCode = '') and Driver.Get('description1', Token) and Token.IsValue() then
-                        DriverCode := CopyStr(Token.AsValue().AsText(), 1, MaxStrLen(DriverCode));
                 end;
+            if (DriverCode <> '') and Employee.Get(DriverCode) then begin
+                Shipment."Employee No." := Employee."No.";
+                EmployeeDisplayName := NamingMgt.BuildDriverDisplayName(Employee);
+                if EmployeeDisplayName <> '' then
+                    Shipment."Driver Name" := EmployeeDisplayName;
             end;
-        if (DriverCode <> '') and Employee.Get(DriverCode) then begin
-            Shipment."Employee No." := Employee."No.";
-            Shipment."Driver Name" := CopyStr(Employee.FullName(), 1, MaxStrLen(Shipment."Driver Name"));
         end;
         AllocationBinder.Bind(Shipment);
         Snapshot.InitializeOpen(Shipment, false);

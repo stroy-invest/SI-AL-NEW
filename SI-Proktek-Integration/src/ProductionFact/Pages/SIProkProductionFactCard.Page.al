@@ -1,8 +1,9 @@
-﻿page 57093 "SI Prok Production Fact Card"
+page 57093 "SI Prok Production Fact Card"
 {
     PageType = Card;
     SourceTable = "SI Prok Production Fact";
     Caption = 'Факт виробництва бетону';
+    DataCaptionExpression = Format(Rec."Production ID");
     ApplicationArea = All;
     Editable = false;
 
@@ -34,6 +35,10 @@
             {
                 Caption = 'Контроль виробничого обліку';
                 field("Production UUID"; Rec."Production UUID") { ApplicationArea = All; }
+                field("Actualized Original Raw No."; Rec."Actualized Original Raw No.") { ApplicationArea = All; }
+                field("Actualized From Raw No."; Rec."Actualized From Raw No.") { ApplicationArea = All; }
+                field("Actualized At"; Rec."Actualized At") { ApplicationArea = All; }
+                field("Actualized By"; Rec."Actualized By") { ApplicationArea = All; }
                 field("BC Prod. Order No."; Rec."BC Prod. Order No.") { ApplicationArea = All; }
                 field("BC Prod. Order Line No."; Rec."BC Prod. Order Line No.") { ApplicationArea = All; }
                 field("Verification Status"; Rec."Verification Status") { ApplicationArea = All; }
@@ -52,6 +57,46 @@
     {
         area(Processing)
         {
+            action(ActualizeProductionFact)
+            {
+                Caption = 'Актуалізувати виробничий факт';
+                ApplicationArea = All;
+                Image = Refresh;
+                AccessByPermission = codeunit "SI Prok Fact Actualization" = X;
+                ToolTip = 'Контрольовано відновити фактичні витрати незавершеного факту з повторної архівної відповіді Proktek. Облік не запускається.';
+                trigger OnAction()
+                var
+                    Actualization: Codeunit "SI Prok Fact Actualization";
+                begin
+                    if Actualization.Actualize(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                        LoadBusinessContext();
+                        RenderWorkspace();
+                    end;
+                end;
+            }
+
+            action(ChooseDriver)
+            {
+                Caption = 'Вибрати водія';
+                ApplicationArea = All;
+                Image = Customer;
+                AccessByPermission = codeunit "SI Prok Fact Driver Mgt." = X;
+                ToolTip = 'Вибрати водія зі зіставлень Proktek для цього факту та відкритого документа відвантаження.';
+                trigger OnAction()
+                var
+                    DriverMgt: Codeunit "SI Prok Fact Driver Mgt.";
+                begin
+                    if DriverMgt.Choose(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                        LoadBusinessContext();
+                        RenderWorkspace();
+                    end;
+                end;
+            }
+
             action(ChooseRecipient)
             {
                 Caption = 'Вибрати отримувача';
@@ -386,9 +431,12 @@
                     if not ProdOrder.Get(Rec."BC Prod. Order Status", Rec."BC Prod. Order No.") then
                         Error('Виробниче замовлення %1 не знайдено.', Rec."BC Prod. Order No.");
                     case ProdOrder.Status of
-                        ProdOrder.Status::"Firm Planned": Page.Run(Page::"Firm Planned Prod. Order", ProdOrder);
-                        ProdOrder.Status::Released: Page.Run(Page::"Released Production Order", ProdOrder);
-                        else Error('Цей статус виробничого замовлення не підтримується.');
+                        ProdOrder.Status::"Firm Planned":
+                            Page.Run(Page::"Firm Planned Prod. Order", ProdOrder);
+                        ProdOrder.Status::Released:
+                            Page.Run(Page::"Released Production Order", ProdOrder);
+                        else
+                            Error('Цей статус виробничого замовлення не підтримується.');
                     end;
                 end;
             }
@@ -482,6 +530,8 @@
             if (RecipeView = '') and (Shipment."Recipe Name" <> '') then
                 RecipeView := Shipment."Recipe Name";
         end;
+        if Rec."Manual Driver Name" <> '' then
+            DriverView := Rec."Manual Driver Name";
         // Batch planned quantity and unloading point require a verified source mapping.
         // Deliberately blank instead of showing order totals as batch plans.
     end;
@@ -567,6 +617,7 @@
         DriverView: Text[100];
         BatchActualView: Decimal;
         WorkspaceReady: Boolean;
+
     trigger OnAfterGetCurrRecord()
     var
         Resolver: Codeunit "SI Prok Recipient Resolver";

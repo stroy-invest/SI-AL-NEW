@@ -1,6 +1,8 @@
 codeunit 57147 "SI Prok Driver Sync Manager"
 {
     // Driver business identity: Employee.No. -> Driver.aciklama1.
+    // Driver.ad = surname and initials; Driver.aciklama2 = driving licence number.
+    // Legacy field SI Driver Tax ID retains its ID and type for upgrade compatibility.
     // Active-state contract: Proktek.driver.aktif = Employee."SI Is Driver".
     // Never delete remote drivers. Inactive employees are synchronized only if already linked.
     procedure SyncAll(ConnectionCode: Code[50])
@@ -64,6 +66,7 @@ codeunit 57147 "SI Prok Driver Sync Manager"
         Payload: JsonObject;
         Result: JsonObject;
         EmployeeName: Text[100];
+        NamingMgt: Codeunit "SI Prok Naming Mgt.";
         Found: Boolean;
         HadMapping: Boolean;
         MappingChanged: Boolean;
@@ -72,7 +75,7 @@ codeunit 57147 "SI Prok Driver Sync Manager"
         EmptyHub: JsonArray;
         NeedsUpdate: Boolean;
     begin
-        EmployeeName := CopyStr(Employee.FullName(), 1, 100);
+        EmployeeName := NamingMgt.BuildDriverDisplayName(Employee);
         if EmployeeName = '' then
             Error('Співробітник %1: ПІБ не заповнено.', Employee."No.");
         Found := FindByKey(Remote, Employee."No.", Candidate);
@@ -120,7 +123,7 @@ codeunit 57147 "SI Prok Driver Sync Manager"
                 SetText(Payload, 'aciklama2', Employee."SI Driver Tax ID");
                 SetBool(Payload, 'aktif', Employee."SI Is Driver");
                 SaveDriver(Connection, Payload, Result);
-                VerifyResult(Result, Employee, RemoteId, RemoteUuid);
+                VerifyResult(Result, Employee, RemoteId, RemoteUuid, EmployeeName);
                 Updated += 1;
             end else
                 if MappingChanged then
@@ -143,7 +146,7 @@ codeunit 57147 "SI Prok Driver Sync Manager"
             RemoteUuid := GetGuid(Result, 'uuid');
             if (RemoteId <= 0) or IsNullGuid(RemoteUuid) then
                 Error('SaveDriver Create: некоректний kod/uuid для %1. Перевірте GetDrivers перед повтором.', Employee."No.");
-            VerifyResult(Result, Employee, RemoteId, RemoteUuid);
+            VerifyResult(Result, Employee, RemoteId, RemoteUuid, EmployeeName);
             Created += 1;
         end;
         if HadMapping then begin
@@ -264,12 +267,12 @@ codeunit 57147 "SI Prok Driver Sync Manager"
         Result := Token.AsObject();
     end;
 
-    local procedure VerifyResult(Result: JsonObject; Employee: Record Employee; ExpectedId: Integer; ExpectedUuid: Guid)
+    local procedure VerifyResult(Result: JsonObject; Employee: Record Employee; ExpectedId: Integer; ExpectedUuid: Guid; ExpectedName: Text[100])
     begin
         if (GetInt(Result, 'kod') <> ExpectedId) or (GetGuid(Result, 'uuid') <> ExpectedUuid) or
            (GetText(Result, 'aciklama1') <> Employee."No.") then
             Error('SaveDriver: змінилася ідентичність водія %1. Перевірте GetDrivers.', Employee."No.");
-        if (GetText(Result, 'ad') <> CopyStr(Employee.FullName(), 1, 100)) or
+        if (GetText(Result, 'ad') <> ExpectedName) or
            (GetText(Result, 'aciklama2') <> Employee."SI Driver Tax ID") or
            (GetBool(Result, 'aktif') <> Employee."SI Is Driver") then
             Error('SaveDriver: невідповідність атрибутів водія %1. Перевірте GetDrivers.', Employee."No.");

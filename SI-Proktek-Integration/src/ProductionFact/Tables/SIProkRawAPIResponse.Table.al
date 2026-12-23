@@ -17,8 +17,13 @@ table 57094 "SI Prok Raw API Response"
         field(100; "Production Fact Entry No."; Integer) { Caption = 'Факт виробництва'; TableRelation = "SI Prok Production Fact"."Entry No."; Editable = false; }
         field(110; "Recovery Canonical"; Blob) { SubType = Memo; }
         field(120; "Config Archive Entry No."; Integer) { Editable = false; }
+        field(130; "Awaiting Completion"; Boolean) { Caption = 'Очікує завершення (активне)'; Editable = false; }
     }
-    keys { key(PK; "Entry No.") { Clustered = true; } }
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+        key(Deferred; "Connection Code", "Capture Mode", "Awaiting Completion", "API Operation", "Production UUID") { }
+    }
     trigger OnInsert()
     begin
         if "Received At" = 0DT then

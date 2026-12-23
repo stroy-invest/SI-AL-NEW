@@ -17,6 +17,7 @@ codeunit 57212 "SI Prok Sync Job"
         Existing: Integer;
         Conflicts: Integer;
         Failed: Integer;
+        Pending: Integer;
     begin
         if Rec."Parameter String" = '' then
             Error('Job Queue Proktek: Parameter String має містити Connection Code.');
@@ -35,14 +36,13 @@ codeunit 57212 "SI Prok Sync Job"
         DateTo := Today;
         DateFrom := DateTo - Setup."Sync Lookback Days";
 
-        CaptureMgt.CaptureWithMode(
+        CaptureMgt.CaptureScheduled(
             DateFrom, DateTo, ConnectionCode,
-            Enum::"SI Prok Capture Mode"::Normal,
-            Imported, Existing, Conflicts, Failed);
+            Imported, Existing, Conflicts, Failed, Pending);
 
         if (Conflicts > 0) or (Failed > 0) then
-            Error('Proktek %1: нові %2; наявні %3; конфлікти %4; помилки %5. Деталі в архіві відповідей API.',
-                ConnectionCode, Imported, Existing, Conflicts, Failed);
+            Error('Proktek %1: нові %2; наявні %3; конфлікти %4; помилки %5; очікують завершення %6. Деталі в архіві відповідей API.',
+                ConnectionCode, Imported, Existing, Conflicts, Failed, Pending);
 
         // Capture writes individual results/errors to the existing Raw API archive.
         // No additional processing, journal posting, or API calls are introduced.

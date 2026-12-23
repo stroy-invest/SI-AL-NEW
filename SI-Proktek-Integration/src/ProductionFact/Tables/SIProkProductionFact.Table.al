@@ -2,6 +2,7 @@ table 57091 "SI Prok Production Fact"
 {
     Caption = 'Факт виробництва Proktek';
     DataClassification = CustomerContent;
+    DataCaptionFields = "Production ID";
 
     fields
     {
@@ -129,6 +130,17 @@ table 57091 "SI Prok Production Fact"
         field(354; "Recipient Address"; Text[255]) { Caption = 'Адреса отримувача'; Editable = false; }
         field(355; "Recipient Employee No."; Code[20]) { Caption = 'Виконроб отримувача'; Editable = false; }
         field(356; "Recipient Received By"; Text[100]) { Caption = 'Прийняв'; Editable = false; }
+        // Operational correction only. The original MES transport data stays in Canonical JSON.
+        field(357; "Manual Driver UUID"; Guid) { Caption = 'Водій: UUID ручного вибору'; Editable = false; }
+        field(358; "Manual Driver Employee No."; Code[20]) { Caption = 'Водій: співробітник'; Editable = false; TableRelation = Employee."No."; }
+        field(359; "Manual Driver Name"; Text[100]) { Caption = 'Водій (ручний вибір)'; Editable = false; DataClassification = EndUserIdentifiableInformation; }
+        field(360; "Manual Driver Assigned At"; DateTime) { Caption = 'Водія вибрано'; Editable = false; }
+        field(361; "Manual Driver Assigned By"; Text[100]) { Caption = 'Водія вибрав'; Editable = false; DataClassification = EndUserIdentifiableInformation; }
+        // Audited, single controlled actualization of an initially incomplete MES snapshot.
+        field(362; "Actualized Original Raw No."; Integer) { Caption = 'Актуалізація: первинний архів'; Editable = false; TableRelation = "SI Prok Raw API Response"."Entry No."; }
+        field(363; "Actualized From Raw No."; Integer) { Caption = 'Актуалізація: новий архів'; Editable = false; TableRelation = "SI Prok Raw API Response"."Entry No."; }
+        field(364; "Actualized At"; DateTime) { Caption = 'Актуалізовано'; Editable = false; }
+        field(365; "Actualized By"; Text[100]) { Caption = 'Актуалізував'; Editable = false; DataClassification = EndUserIdentifiableInformation; }
         field(280; "Canonical JSON"; Blob) { Caption = 'Canonical JSON'; SubType = Memo; }
     }
 

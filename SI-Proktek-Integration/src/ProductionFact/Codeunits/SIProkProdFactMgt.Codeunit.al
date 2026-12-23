@@ -19,6 +19,7 @@ codeunit 57091 "SI Prok Prod Fact Mgt."
         CandidateUuid: Text;
         Fact: Record "SI Prok Production Fact";
         Lifecycle: Codeunit "SI Prok Fact Lifecycle";
+        CanonicalRoot: JsonObject;
     begin
         Allocation.TestField("Supply Method", Allocation."Supply Method"::Production);
         if IsNullGuid(Allocation."Execution System ID") then
@@ -52,6 +53,11 @@ codeunit 57091 "SI Prok Prod Fact Mgt."
             Clear(CanonicalText);
             ExportMgt.BuildCanonicalForProduction(Connection, ProductionUuidText, CanonicalText);
             if CanonicalBelongsToOrder(CanonicalText, ProdRequest."Proktek Order UUID") then begin
+                Clear(CanonicalRoot);
+                if not CanonicalRoot.ReadFrom(CanonicalText) then
+                    Error('Canonical Production JSON невалідний.');
+                if not IsCompletedProduction(CanonicalRoot) then
+                    continue;
                 if FindFactByProductionUuid(ProductionUuidText, Fact) then begin
                     AssertSameConnection(Fact, Connection.Code);
                     AssertSameContent(Fact, CanonicalText);
@@ -155,6 +161,7 @@ codeunit 57091 "SI Prok Prod Fact Mgt."
             exit;
         end;
 
+        AssertCompletedProduction(Root);
         AssertMaterialConsistency(Root);
         OrderUuidText := GetNestedText(Root, 'order', 'uuid');
         if LowerCase(OrderUuidText) <> LowerCase(Format(ProdRequest."Proktek Order UUID", 0, 4)) then
@@ -270,6 +277,8 @@ codeunit 57091 "SI Prok Prod Fact Mgt."
                 exit(Result::Conflict);
             exit(Result::Existing);
         end;
+        if Mode = Mode::Normal then
+            AssertCompletedProduction(Root);
         if not Compare.ValidateMaterials(Root, Reason) then
             Error('Суперечливий canonical: %1', Reason);
         PersistNewCapture(Root, CanonicalText, ConnectionCode, Mode, Fact);
@@ -338,6 +347,25 @@ codeunit 57091 "SI Prok Prod Fact Mgt."
         DiagnoseCaptureProvenance(Fact);
         AppendUnmappedDiagnostic(Fact);
         RunTechnicalValidation(Fact);
+    end;
+
+    // Defensive persistence boundary for Normal/legacy direct API and
+    // recovery paths. The scheduled import archives incomplete records as
+    // PendingCompletion before persistence, instead of throwing this error.
+    local procedure AssertCompletedProduction(Root: JsonObject)
+    begin
+        if not IsCompletedProduction(Root) then
+            Error('MES ще не підтвердила завершення виробництва: потрібні обидва різні часові реквізити. Повторіть отримання після завершення.');
+    end;
+
+    local procedure IsCompletedProduction(Root: JsonObject): Boolean
+    var
+        StartedAt: Text;
+        FinishedAt: Text;
+    begin
+        StartedAt := GetNestedText(Root, 'timing', 'startedAt');
+        FinishedAt := GetNestedText(Root, 'timing', 'finishedAt');
+        exit((StartedAt <> '') and (FinishedAt <> '') and (StartedAt <> FinishedAt));
     end;
 
     local procedure AssertMaterialConsistency(Root: JsonObject)

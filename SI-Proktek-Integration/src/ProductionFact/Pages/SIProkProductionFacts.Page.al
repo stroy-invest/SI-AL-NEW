@@ -44,6 +44,42 @@ page 57091 "SI Prok Production Facts"
     {
         area(Processing)
         {
+            action(ActualizeProductionFact)
+            {
+                Caption = 'Актуалізувати виробничий факт';
+                ApplicationArea = All;
+                Image = Refresh;
+                AccessByPermission = codeunit "SI Prok Fact Actualization" = X;
+                ToolTip = 'Контрольовано відновити фактичні витрати незавершеного факту з повторної архівної відповіді Proktek. Облік не запускається.';
+                trigger OnAction()
+                var
+                    Actualization: Codeunit "SI Prok Fact Actualization";
+                begin
+                    if Actualization.Actualize(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                    end;
+                end;
+            }
+
+            action(ChooseDriver)
+            {
+                Caption = 'Вибрати водія';
+                ApplicationArea = All;
+                Image = Customer;
+                AccessByPermission = codeunit "SI Prok Fact Driver Mgt." = X;
+                ToolTip = 'Вибрати водія зі зіставлень Proktek для цього факту та відкритого документа відвантаження.';
+                trigger OnAction()
+                var
+                    DriverMgt: Codeunit "SI Prok Fact Driver Mgt.";
+                begin
+                    if DriverMgt.Choose(Rec."Entry No.") then begin
+                        Rec.Get(Rec."Entry No.");
+                        CurrPage.Update(false);
+                    end;
+                end;
+            }
+
             action(ChooseRecipient)
             {
                 Caption = 'Вибрати отримувача';
@@ -276,6 +312,7 @@ page 57091 "SI Prok Production Facts"
         Existing: Integer;
         Conflicts: Integer;
         Failed: Integer;
+        Pending: Integer;
     begin
         if ConnectionMgt.TryGetActive(Connection) then
             Profile := Connection.Code;
@@ -288,13 +325,13 @@ page 57091 "SI Prok Production Facts"
         if ForceRefresh then begin
             if not Confirm('Примусово повторити API-запити за весь вибраний період?', false) then
                 exit;
-            CaptureMgt.CaptureRefresh(Params.GetDateFrom(), Params.GetDateTo(), Params.GetConnectionCode(), Imported, Existing, Conflicts, Failed);
+            CaptureMgt.CaptureRefreshAndPending(Params.GetDateFrom(), Params.GetDateTo(), Params.GetConnectionCode(), Imported, Existing, Conflicts, Failed, Pending);
         end else
-            CaptureMgt.CaptureWithMode(Params.GetDateFrom(), Params.GetDateTo(),
-                Params.GetConnectionCode(), Enum::"SI Prok Capture Mode"::Normal, Imported, Existing, Conflicts, Failed);
+            CaptureMgt.CaptureWithModeAndPending(Params.GetDateFrom(), Params.GetDateTo(),
+                Params.GetConnectionCode(), Enum::"SI Prok Capture Mode"::Normal, Imported, Existing, Conflicts, Failed, Pending);
         CurrPage.Update(false);
-        Message('Нові: %1; наявні: %2; конфлікти: %3; помилки: %4.',
-            Imported, Existing, Conflicts, Failed);
+        Message('Нові: %1; наявні: %2; конфлікти: %3; помилки: %4; очікують завершення: %5.',
+            Imported, Existing, Conflicts, Failed, Pending);
     end;
     var
         CanChooseRecipient: Boolean;
