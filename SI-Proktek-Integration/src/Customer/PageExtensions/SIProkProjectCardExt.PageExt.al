@@ -1,94 +1,62 @@
-pageextension 57020 "SI Prok Project Card Ext." extends "Job Card"
+pageextension 57020 "SI Prok Project Card Ext." extends "SI Construction Project Card"
 {
     actions
     {
         addlast(Processing)
         {
-            action(SyncProjectCustomerToProktek)
+            group(ProktekMasterData)
             {
-                ApplicationArea = All;
-                Caption = 'Синхронізувати клієнта з Proktek';
-                Image = Refresh;
-                Promoted = true;
-                PromotedCategory = Process;
-
-                trigger OnAction()
-                var
-                    CustomerSync: Codeunit "SI Prok Customer Sync";
-                    Mapping: Record "SI Prok Entity Mapping";
-                begin
-                    CurrPage.SaveRecord();
-
-                    CustomerSync.SyncProjectCustomer(Rec, Mapping);
-
-                    if IsNullGuid(Mapping."Proktek UUID") then
-                        exit;
-
-                    Message(
-                        'Інтеграційний клієнт проєкту синхронізовано з Proktek.\' +
-                        'BC Customer: %1\' +
-                        'Proktek UUID: %2\' +
-                        'Підключення: %3',
-                        Mapping."BC No.",
-                        Mapping."Proktek UUID",
-                        Mapping."Connection Code");
-                end;
-            }
-
-            action(SyncProjectSiteToProktek)
-            {
-                ApplicationArea = All;
-                Caption = 'Синхронізувати будмайданчик з Proktek';
-                Image = Refresh;
-                Promoted = true;
-                PromotedCategory = Process;
-
-                trigger OnAction()
-                var
-                    SiteSync: Codeunit "SI Prok Site Sync";
-                    Mapping: Record "SI Prok Entity Mapping";
-                begin
-                    CurrPage.SaveRecord();
-
-                    SiteSync.SyncProjectSite(Rec, Mapping);
-
-                    if IsNullGuid(Mapping."Proktek UUID") then
-                        exit;
-
-                    Message(
-                        'Будмайданчик проєкту синхронізовано з Proktek.\' +
-                        'BC Project: %1\' +
-                        'Proktek UUID: %2\' +
-                        'Підключення: %3',
-                        Mapping."BC No.",
-                        Mapping."Proktek UUID",
-                        Mapping."Connection Code");
-                end;
-            }
-
-            action(ReadProjectCustomerFromProktek)
-            {
-                ApplicationArea = All;
-                Caption = 'Прочитати клієнта з Proktek';
-                Image = View;
-                Promoted = true;
-                PromotedCategory = Process;
-
-                trigger OnAction()
-                var
-                    CustomerRead: Codeunit "SI Prok Customer Read";
-                begin
-                    CurrPage.SaveRecord();
-                    CustomerRead.ReadProjectCustomer(Rec);
-                end;
+                Caption = 'Proktek';
+                action(SyncProjectWithSites)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Синхронізувати проєкт та всі майданчики';
+                    Image = Refresh;
+                    trigger OnAction()
+                    var
+                        Connection: Record "SI Prok Connection";
+                        Orchestration: Codeunit "SI Prok Project Sync";
+                    begin
+                        CurrPage.SaveRecord();
+                        Commit();
+                        if Orchestration.SelectConnection(Connection, true) then
+                            Orchestration.SyncProjectWithSites(Connection.Code, Rec."No.");
+                    end;
+                }
+                action(SyncProjectCustomerToProktek)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Синхронізувати проєкт з Proktek';
+                    Image = Refresh;
+                    trigger OnAction()
+                    var
+                        Connection: Record "SI Prok Connection";
+                        Orchestration: Codeunit "SI Prok Project Sync";
+                    begin
+                        CurrPage.SaveRecord();
+                        Commit();
+                        if Orchestration.SelectConnection(Connection, true) then
+                            Orchestration.SyncProject(Connection.Code, Rec."No.");
+                    end;
+                }
+                action(ReadProjectCustomerFromProktek)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Прочитати клієнта з Proktek';
+                    Image = View;
+                    trigger OnAction()
+                    var
+                        Connection: Record "SI Prok Connection";
+                        Orchestration: Codeunit "SI Prok Project Sync";
+                        CustomerRead: Codeunit "SI Prok Customer Read";
+                    begin
+                        CurrPage.SaveRecord();
+                        Commit();
+                        if Orchestration.SelectConnection(Connection, false) then
+                            CustomerRead.ReadProjectCustomerForConnection(Connection, Rec);
+                    end;
+                }
             }
         }
     }
-
-    local procedure IsNullGuid(Value: Guid): Boolean
-    var
-        NullGuid: Guid;
-    begin
-        exit(Value = NullGuid);
-    end;
 }

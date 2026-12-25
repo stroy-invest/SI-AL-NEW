@@ -6,6 +6,9 @@ page 57024 "SI Concrete Prod Req List"
     Caption = 'Заявки на виробництво бетону';
     ApplicationArea = All;
     UsageCategory = Lists;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
 
     layout
     {
@@ -14,6 +17,11 @@ page 57024 "SI Concrete Prod Req List"
             repeater(Requests)
             {
                 field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field("Lifecycle Status"; Rec."Lifecycle Status") { ApplicationArea = All; }
+                field("MES Sync Status"; Rec."MES Sync Status") { ApplicationArea = All; }
+                field("Creation Mode"; Rec."Creation Mode") { ApplicationArea = All; }
+                field("Recipient Type"; Rec."Recipient Type") { ApplicationArea = All; }
+                field("Construction Site Code"; Rec."Construction Site Code") { ApplicationArea = All; }
                 field(Status; Rec.Status) { ApplicationArea = All; }
                 field("Source Type"; Rec."Source Type") { ApplicationArea = All; }
                 field("Source No."; Rec."Source No.") { ApplicationArea = All; }

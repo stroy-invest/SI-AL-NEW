@@ -5,6 +5,8 @@ page 57023 "SI Concrete Prod Req Card"
     Caption = 'Заявка на виробництво бетону';
     ApplicationArea = All;
     UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
 
     layout
     {
@@ -13,9 +15,15 @@ page 57023 "SI Concrete Prod Req Card"
             group(General)
             {
                 Caption = 'Загальне';
+                field("Lifecycle Status"; Rec."Lifecycle Status") { ApplicationArea = All; Editable = false; }
+                field("MES Sync Status"; Rec."MES Sync Status") { ApplicationArea = All; Editable = false; }
+                field("Creation Mode"; Rec."Creation Mode") { ApplicationArea = All; Editable = false; }
+                field("Confirmed At"; Rec."Confirmed At") { ApplicationArea = All; Editable = false; }
+                field("Confirmed By"; Rec."Confirmed By") { ApplicationArea = All; Editable = false; }
                 field("Required Date/Time"; Rec."Required Date/Time")
                 {
                     ApplicationArea = All;
+                    Editable = CanEditRequest;
                 }
             }
             group(DemandContext)
@@ -78,6 +86,15 @@ page 57023 "SI Concrete Prod Req Card"
                             Page.RunModal(Page::"Customer Card", Customer);
                     end;
                 }
+            }
+            group(RecipientContext)
+            {
+                Caption = 'Отримувач та доставка';
+                field("Recipient Type"; Rec."Recipient Type") { ApplicationArea = All; Editable = false; }
+                field("Construction Site Code"; Rec."Construction Site Code") { ApplicationArea = All; Editable = false; }
+                field("Ship-to Code"; Rec."Ship-to Code") { ApplicationArea = All; Editable = false; }
+                field("Recipient Contact No."; Rec."Recipient Contact No.") { ApplicationArea = All; Editable = false; }
+                field("Shipment Method Code"; Rec."Shipment Method Code") { ApplicationArea = All; Editable = false; }
             }
             group(SupplyContext)
             {
@@ -255,12 +272,16 @@ page 57023 "SI Concrete Prod Req Card"
                     trigger OnDrillDown()
                     var
                         Snapshot: Record "SI Prok Recipe Snapshot";
+                        SnapshotCard: Page "SI Prok Recipe Snapshot Card";
                     begin
                         if Rec."Recipe Snapshot Entry No." = 0 then
                             exit;
 
-                        if Snapshot.Get(Rec."Recipe Snapshot Entry No.") then
-                            Page.RunModal(Page::"SI Prok Recipe Snapshot Card", Snapshot);
+                        if Snapshot.Get(Rec."Recipe Snapshot Entry No.") then begin
+                            SnapshotCard.SetRecord(Snapshot);
+                            SnapshotCard.Editable(CanEditRequest);
+                            SnapshotCard.RunModal();
+                        end;
                     end;
                 }
             }
@@ -285,6 +306,7 @@ page 57023 "SI Concrete Prod Req Card"
                 ApplicationArea = All;
                 Caption = 'Сформувати план виробництва';
                 Image = CreateDocument;
+                Enabled = CanPrepareLocal;
                 ToolTip = 'Створити нормативний план для цієї виробничої заявки, якщо його ще немає. Замовлення до Proktek не надсилається.';
                 trigger OnAction()
                 var
@@ -307,6 +329,7 @@ page 57023 "SI Concrete Prod Req Card"
                 ApplicationArea = All;
                 Caption = 'Сформувати виробниче замовлення BC';
                 Image = CreateDocument;
+                Enabled = CanPrepareBCOrder;
                 ToolTip = 'Локально створити відсутнє стандартне виробниче замовлення BC після підтвердження Order у Proktek. Не викликає SAVE-ORDER.';
                 trigger OnAction()
                 var
@@ -377,16 +400,19 @@ page 57023 "SI Concrete Prod Req Card"
             action(UseBaseRecipe)
             {
                 ApplicationArea = All;
+                Enabled = CanEditRequest;
                 Caption = 'Використати базову рецептуру';
                 Image = Apply;
 
                 trigger OnAction()
                 var
+                    RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
                     FormulaProjector: Codeunit "SI Prok Formula Projector";
                     BOMResolver: Codeunit "SI Prok Product BOM Resolver";
                     ProductionBOM: Record "Production BOM Header";
                     BOMNo: Code[20];
                 begin
+                    RequestMgt.AssertEditable(Rec);
                     Rec.TestField("Item No.");
                     BOMNo := BOMResolver.ResolveProductionBOM(Rec."Item No.", Rec."Variant Code");
                     ProductionBOM.Get(BOMNo);
@@ -405,14 +431,17 @@ page 57023 "SI Concrete Prod Req Card"
             action(UseModifiedRecipe)
             {
                 ApplicationArea = All;
+                Enabled = CanEditRequest;
                 Caption = 'Використати модифіковану рецептуру';
                 Image = SelectLineToApply;
 
                 trigger OnAction()
                 var
+                    RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
                     Snapshot: Record "SI Prok Recipe Snapshot";
                     SnapshotList: Page "SI Prok Recipe Snapshots";
                 begin
+                    RequestMgt.AssertEditable(Rec);
                     Rec.TestField("Item No.");
 
                     Snapshot.SetRange("Item No.", Rec."Item No.");
@@ -441,13 +470,16 @@ page 57023 "SI Concrete Prod Req Card"
             action(CreateModifiedRecipe)
             {
                 ApplicationArea = All;
+                Enabled = CanEditRequest;
                 Caption = 'Створити модифіковану рецептуру';
                 Image = NewDocument;
 
                 trigger OnAction()
                 var
+                    RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
                     Snapshot: Record "SI Prok Recipe Snapshot";
                 begin
+                    RequestMgt.AssertEditable(Rec);
                     Rec.TestField("Item No.");
 
                     Snapshot.Init();
@@ -482,10 +514,13 @@ page 57023 "SI Concrete Prod Req Card"
                 trigger OnAction()
                 var
                     Snapshot: Record "SI Prok Recipe Snapshot";
+                    SnapshotCard: Page "SI Prok Recipe Snapshot Card";
                 begin
                     Rec.TestField("Recipe Snapshot Entry No.");
                     Snapshot.Get(Rec."Recipe Snapshot Entry No.");
-                    Page.Run(Page::"SI Prok Recipe Snapshot Card", Snapshot);
+                    SnapshotCard.SetRecord(Snapshot);
+                    SnapshotCard.Editable(CanEditRequest);
+                    SnapshotCard.Run();
                 end;
             }
         }
@@ -511,7 +546,12 @@ page 57023 "SI Concrete Prod Req Card"
     end;
 
     local procedure UpdatePresentation()
+    var
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
     begin
+        CanEditRequest := RequestMgt.CanEdit(Rec);
+        CanPrepareLocal := RequestMgt.CanPrepareLocal(Rec);
+        CanPrepareBCOrder := CanPrepareLocal and (Rec."Proktek Order ID" > 0);
         ShowSupplyContext := Rec."Source Type" = Rec."Source Type"::"Supply Request";
         ShowCustomer := Rec."Source Type" = Rec."Source Type"::"External Sale";
         ShowLocation := Rec."Source Type" = Rec."Source Type"::"Internal Project";
@@ -643,4 +683,7 @@ page 57023 "SI Concrete Prod Req Card"
         ShowSourceDocument: Boolean;
         ShowSupplyContext: Boolean;
         HasSnapshot: Boolean;
+        CanEditRequest: Boolean;
+        CanPrepareLocal: Boolean;
+        CanPrepareBCOrder: Boolean;
 }

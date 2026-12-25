@@ -187,6 +187,71 @@ table 57022 "SI Concrete Prod Request"
             Caption = '№ ревізії рецептури';
             Editable = false;
         }
+        field(300; "Creation Mode"; Enum "SI Concrete Creation Mode")
+        {
+            Caption = 'Режим створення';
+            Editable = false;
+        }
+        field(310; "Recipient Type"; Enum "SI Prok Recipient Type")
+        {
+            Caption = 'Тип отримувача';
+            Editable = false;
+        }
+        field(320; "Construction Site Code"; Code[20])
+        {
+            Caption = 'Будівельний майданчик';
+            TableRelation = "SI Construction Site"."Site Code" where("Project No." = field("Project No."));
+            Editable = false;
+        }
+        field(330; "Ship-to Code"; Code[10])
+        {
+            Caption = 'Код адреси доставки';
+            TableRelation = "Ship-to Address".Code where("Customer No." = field("Customer No."));
+            Editable = false;
+        }
+        field(340; "Recipient Contact No."; Code[20])
+        {
+            Caption = 'Контактна особа отримувача';
+            TableRelation = Contact."No." where(Type = const(Person));
+            Editable = false;
+        }
+        field(350; "Shipment Method Code"; Code[10])
+        {
+            Caption = 'Спосіб відвантаження';
+            TableRelation = "Shipment Method".Code;
+            Editable = false;
+        }
+        field(360; "Source System ID"; Guid)
+        {
+            Caption = 'SystemId рядка джерела';
+            Editable = false;
+        }
+        field(370; "Source Fact UUID"; Guid)
+        {
+            Caption = 'UUID первинного виробничого факту';
+            Editable = false;
+        }
+        field(380; "Lifecycle Status"; Enum "SI Concrete Req Lifecycle")
+        {
+            Caption = 'Бізнесовий стан';
+            Editable = false;
+        }
+        field(390; "Confirmed At"; DateTime)
+        {
+            Caption = 'Підтверджено о';
+            Editable = false;
+        }
+        field(400; "Confirmed By"; Code[50])
+        {
+            Caption = 'Підтвердив';
+            DataClassification = EndUserIdentifiableInformation;
+            Editable = false;
+        }
+        field(410; "MES Sync Status"; Enum "SI Concrete MES Sync Status")
+        {
+            Caption = 'Стан синхронізації з MES';
+            Editable = false;
+        }
     }
 
     keys
@@ -196,6 +261,12 @@ table 57022 "SI Concrete Prod Request"
             Clustered = true;
         }
         key(Source; "Source Type", "Source No.", "Source Line No.")
+        {
+        }
+        key(SourceSystemId; "Source Type", "Source System ID")
+        {
+        }
+        key(SourceFact; "Source Fact UUID")
         {
         }
         key(Product; "Item No.", "Variant Code")

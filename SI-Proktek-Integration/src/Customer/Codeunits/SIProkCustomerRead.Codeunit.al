@@ -3,18 +3,17 @@ codeunit 57059 "SI Prok Customer Read"
     procedure ReadProjectCustomer(var Project: Record Job)
     var
         Connection: Record "SI Prok Connection";
-        Customer: Record Customer;
         ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
-        ResponseText: Text;
     begin
-        Project.TestField("No.");
-        Project.TestField("SI Internal Customer No.");
-
-        Customer.Get(Project."SI Internal Customer No.");
         ConnectionMgt.GetActive(Connection);
+        ReadProjectCustomerForConnection(Connection, Project);
+    end;
 
-        ResponseText := GetCustomerRaw(Connection, Customer."No.");
-        ShowCustomerResult(Customer."No.", ResponseText);
+    procedure ReadProjectCustomerForConnection(var Connection: Record "SI Prok Connection"; Project: Record Job)
+    var
+        MasterData: Codeunit "SI Prok Master Data Mgt.";
+    begin
+        MasterData.ReadProjectCustomer(Connection, Project);
     end;
 
     procedure ResolveCustomerIdentity(
@@ -39,6 +38,11 @@ codeunit 57059 "SI Prok Customer Read"
     procedure GetCustomerRaw(
         var Connection: Record "SI Prok Connection";
         CustomerNo: Code[20]): Text
+    begin
+        exit(GetCustomerRawPage(Connection, CustomerNo, 1));
+    end;
+
+    procedure GetCustomerRawPage(var Connection: Record "SI Prok Connection"; CustomerNo: Code[20]; PageNo: Integer): Text
     var
         RuntimeParam: Record "SI EDS Runtime Param" temporary;
         ResponseBuffer: Record "SI EDS Response Buffer" temporary;
@@ -52,7 +56,7 @@ codeunit 57059 "SI Prok Customer Read"
         Connection.TestField("EDS Provider Code");
 
         SessionGuid := AuthMgt.GetSessionGuid(Connection);
-        RequestBody := BuildCustomerListRequest(SessionGuid, CustomerNo);
+        RequestBody := BuildCustomerListRequest(SessionGuid, CustomerNo, PageNo);
 
         EDSOrchestrator.ExecuteProviderBody(
             Connection."EDS Service Code",
@@ -72,7 +76,7 @@ codeunit 57059 "SI Prok Customer Read"
 
     local procedure BuildCustomerListRequest(
         SessionGuid: Guid;
-        CustomerNo: Code[20]): Text
+        CustomerNo: Code[20]; PageNo: Integer): Text
     var
         Root: JsonObject;
         Result: Text;
@@ -80,7 +84,7 @@ codeunit 57059 "SI Prok Customer Read"
         Root.Add('guid', Format(SessionGuid, 0, 4));
         Root.Add('musteri_kod', CustomerNo);
         Root.Add('perpage', 10);
-        Root.Add('page', 1);
+        Root.Add('page', PageNo);
         Root.WriteTo(Result);
         exit(Result);
     end;

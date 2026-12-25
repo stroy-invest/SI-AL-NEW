@@ -5,6 +5,7 @@ codeunit 57101 "SI Prok Production Plan Mgt."
     var
         Plan: Record "SI Prok Production Plan";
         PlanLine: Record "SI Prok Production Plan Line";
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
         Recipe: Record "SI Concrete Recipe";
         Revision: Record "SI Concrete Recipe Revision";
         BOMVersion: Record "Production BOM Version";
@@ -19,6 +20,8 @@ codeunit 57101 "SI Prok Production Plan Mgt."
         ProdRequest.TestField("Entry No.");
         if Plan.Get(ProdRequest."Entry No.") then
             exit;
+        ProdRequest.Get(ProdRequest."Entry No.");
+        RequestMgt.AssertLocalExecutionAllowed(ProdRequest);
 
         ProdRequest.TestField("Recipe No.");
         ProdRequest.TestField("Recipe Revision No.");

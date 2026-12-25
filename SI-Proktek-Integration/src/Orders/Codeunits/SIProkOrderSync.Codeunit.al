@@ -38,6 +38,8 @@ codeunit 57069 "SI Prok Order Sync"
         EDSOrchestrator: Codeunit "SI EDS Orchestrator";
         OrderProjector: Codeunit "SI Prok Order Projector";
         ProductionPlanMgt: Codeunit "SI Prok Production Plan Mgt.";
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
+        CurrentRequest: Record "SI Concrete Prod Request";
         RequestBody: Text;
         ResponseText: Text;
         SavedOrderUUID: Guid;
@@ -48,8 +50,23 @@ codeunit 57069 "SI Prok Order Sync"
         Connection.TestField("EDS Service Code");
         Connection.TestField("EDS Provider Code");
 
+        // Payload preparation/authentication may perform work outside the CPR
+        // transaction. Do it before taking the final lock. Confirmed business
+        // fields cannot be changed; reread and claim the single CREATE below.
         RequestBody := OrderProjector.BuildOrderPayload(ProdRequest);
         AddOrderNo := GetAddOrderNo(RequestBody);
+        CurrentRequest.LockTable();
+        CurrentRequest.Get(ProdRequest."Entry No.");
+        if CurrentRequest.SystemId <> ProdRequest.SystemId then
+            Error('Ідентичність виробничої заявки змінилася.');
+        RequestMgt.AssertMESExportAllowed(CurrentRequest);
+        ProdRequest := CurrentRequest;
+
+        // Fail closed on any uncertain SAVE result, including a timeout before UUID.
+        // TC-02/05 will supply the complete recovery/reconciliation contract.
+        ProdRequest."MES Sync Status" := ProdRequest."MES Sync Status"::"Transmission Pending";
+        ProdRequest.Modify(false);
+        Commit();
         EDSOrchestrator.ExecuteProviderBody(
             Connection."EDS Service Code",
             'SAVE-ORDER',
@@ -66,6 +83,7 @@ codeunit 57069 "SI Prok Order Sync"
         // SAVE-ORDER is a remote side effect. Persist the returned UUID before
         // reconciliation so a later GET failure can never cause an accidental CREATE retry.
         ProdRequest."Proktek Order UUID" := SavedOrderUUID;
+        ProdRequest."MES Sync Status" := ProdRequest."MES Sync Status"::"Pending Reconciliation";
         ProdRequest."Proktek Last Message" := CopyStr(ResponseMessage, 1, MaxStrLen(ProdRequest."Proktek Last Message"));
         ProdRequest.Modify(false);
         Commit();
@@ -191,6 +209,8 @@ codeunit 57069 "SI Prok Order Sync"
         RealOrderId: BigInteger;
         ReconciledUUID: Guid;
     begin
+        if ProdRequest."Creation Mode" = ProdRequest."Creation Mode"::Retrospective then
+            Error('Звіряння MES Order для ретроспективної заявки заборонено.');
         if ProdRequest."Proktek Order ID" <> 0 then
             exit(true);
         if IsNullGuid(ProdRequest."Proktek Order UUID") then
@@ -288,15 +308,7 @@ codeunit 57069 "SI Prok Order Sync"
 
     procedure ResetUnconfirmedOrder(var ProdRequest: Record "SI Concrete Prod Request")
     begin
-        if ProdRequest."Proktek Order ID" <> 0 then
-            Error('Order уже підтверджено в Proktek з ID %1. Скидання заборонено.', ProdRequest."Proktek Order ID");
-        if IsNullGuid(ProdRequest."Proktek Order UUID") then
-            exit;
-
-        Clear(ProdRequest."Proktek Order UUID");
-        Clear(ProdRequest."Proktek Order Synced At");
-        ProdRequest."Proktek Last Message" := CopyStr('Непідтверджений SAVE-ORDER скинуто після повторної перевірки GET-ORDERS. Дозволено новий CREATE.', 1, MaxStrLen(ProdRequest."Proktek Last Message"));
-        ProdRequest.Modify(false);
+        Error('Скидання збереженого або непідтвердженого Proktek Order для заявки %1 заборонено. Потрібна контрольована звірка.', ProdRequest."Entry No.");
     end;
 
     local procedure FindPendingOrder(
@@ -349,12 +361,28 @@ codeunit 57069 "SI Prok Order Sync"
         RealOrderId: BigInteger;
         ReconciledUUID: Guid;
         AddOrderNo: Text)
+    var
+        CurrentRequest: Record "SI Concrete Prod Request";
     begin
+        CurrentRequest.LockTable();
+        CurrentRequest.Get(ProdRequest."Entry No.");
+        if (CurrentRequest.SystemId <> ProdRequest.SystemId) or
+           (CurrentRequest."Proktek Order UUID" <> ReconciledUUID)
+        then
+            Error('Ідентичність заявки або UUID змінилися під час звіряння.');
+        if CurrentRequest."Proktek Order ID" <> 0 then begin
+            if CurrentRequest."Proktek Order ID" <> RealOrderId then
+                Error('Proktek повернув інший числовий ID для того самого UUID. Потрібна звірка.');
+            ProdRequest := CurrentRequest;
+            exit;
+        end;
+        ProdRequest := CurrentRequest;
         ProdRequest."Proktek Order ID" := RealOrderId;
         ProdRequest."Proktek Order UUID" := ReconciledUUID;
         ProdRequest."Proktek Order Synced At" := CurrentDateTime();
         ProdRequest."Proktek Last Message" := CopyStr('SAVE-ORDER + GET-ORDERS reconciliation: Success', 1, MaxStrLen(ProdRequest."Proktek Last Message"));
         ProdRequest.Status := ProdRequest.Status::"Sent to MES";
+        ProdRequest."MES Sync Status" := ProdRequest."MES Sync Status"::Confirmed;
         ProdRequest.Modify(false);
 
         Message(
@@ -468,7 +496,10 @@ codeunit 57069 "SI Prok Order Sync"
     end;
 
     local procedure ValidateNotAlreadySent(ProdRequest: Record "SI Concrete Prod Request")
+    var
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
     begin
+        RequestMgt.AssertMESExportAllowed(ProdRequest);
         if ProdRequest."Proktek Order ID" <> 0 then
             Error(
                 'Заявка #%1 уже має Proktek Order ID %2. Повторний CREATE заблоковано, щоб не створити дубль.',

@@ -76,6 +76,6 @@ codeunit 57100 "SI Prok Site Identity"
 
     procedure ExternalName(Site: Record "SI Construction Site"): Text
     begin
-        exit(CopyStr(StrSubstNo('%1 - %2', Site."Project No.", Site.Name), 1, 250));
+        exit(CopyStr(Site.Name, 1, 250));
     end;
 }

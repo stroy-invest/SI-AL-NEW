@@ -15,6 +15,11 @@ codeunit 57074 "SI Prok Site Read"
     end;
 
     procedure GetSiteRaw(var Connection: Record "SI Prok Connection"; CustomerUUID: Guid; SiteCode: Text): Text
+    begin
+        exit(GetSiteRawPage(Connection, CustomerUUID, SiteCode, 1));
+    end;
+
+    procedure GetSiteRawPage(var Connection: Record "SI Prok Connection"; CustomerUUID: Guid; SiteCode: Text; PageNo: Integer): Text
     var
         RuntimeParam: Record "SI EDS Runtime Param" temporary;
         ResponseBuffer: Record "SI EDS Response Buffer" temporary;
@@ -32,7 +37,7 @@ codeunit 57074 "SI Prok Site Read"
             Error('Для GET-SITES не визначено код будмайданчика BC.');
 
         SessionGuid := AuthMgt.GetSessionGuid(Connection);
-        RequestBody := BuildSiteListRequest(SessionGuid, CustomerUUID, SiteCode);
+        RequestBody := BuildSiteListRequest(SessionGuid, CustomerUUID, SiteCode, PageNo);
 
         EDSOrchestrator.ExecuteProviderBody(
             Connection."EDS Service Code", 'GET-SITES', Connection."EDS Provider Code",
@@ -43,7 +48,7 @@ codeunit 57074 "SI Prok Site Read"
         Error('EDS не повернув response buffer для GET-SITES.');
     end;
 
-    local procedure BuildSiteListRequest(SessionGuid: Guid; CustomerUUID: Guid; SiteCode: Text): Text
+    local procedure BuildSiteListRequest(SessionGuid: Guid; CustomerUUID: Guid; SiteCode: Text; PageNo: Integer): Text
     var
         Root: JsonObject;
         Result: Text;
@@ -52,7 +57,7 @@ codeunit 57074 "SI Prok Site Read"
         Root.Add('musteri_uuid', Format(CustomerUUID, 0, 4));
         Root.Add('filter_santiye_kod', SiteCode);
         Root.Add('perpage', 10);
-        Root.Add('page', 1);
+        Root.Add('page', PageNo);
         Root.WriteTo(Result);
         exit(Result);
     end;

@@ -6,6 +6,7 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
     var
         Plan: Record "SI Prok Production Plan";
         PlanLine: Record "SI Prok Production Plan Line";
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
         ProdOrder: Record "Production Order";
         ProdOrderLine: Record "Prod. Order Line";
         Component: Record "Prod. Order Component";
@@ -20,6 +21,7 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
         CompCount: Integer;
     begin
         ProdRequest.TestField("Entry No.");
+        ProdRequest.Get(ProdRequest."Entry No.");
         if ProdRequest."Proktek Order ID" = 0 then
             Error('BC Production Order можна створити лише після підтвердження Order у Proktek. Заявка %1.', ProdRequest."Entry No.");
         if not Plan.Get(ProdRequest."Entry No.") then
@@ -38,6 +40,7 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
             exit;
         end;
 
+        RequestMgt.AssertLocalExecutionAllowed(ProdRequest);
         Plan.TestField("Item No.");
         Plan.TestField("Unit of Measure Code");
         Plan.TestField("Production BOM No.");

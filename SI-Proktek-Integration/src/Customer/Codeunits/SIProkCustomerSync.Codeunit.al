@@ -3,54 +3,26 @@ codeunit 57058 "SI Prok Customer Sync"
     procedure SyncProjectCustomer(var Project: Record Job; var Mapping: Record "SI Prok Entity Mapping")
     var
         Connection: Record "SI Prok Connection";
-        Customer: Record Customer;
-        ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
-        NamingMgt: Codeunit "SI Prok Naming Mgt.";
+        Orchestration: Codeunit "SI Prok Project Sync";
     begin
-        Project.TestField("No.");
-        Project.TestField("Location Code");
-        Project.TestField("SI Internal Customer No.");
-
-        Customer.Get(Project."SI Internal Customer No.");
-        if Customer."SI Customer Type" <> Customer."SI Customer Type"::"Internal Project" then
-            Error(
-                'Клієнт %1, прив''язаний до проєкту %2, не має типу Internal Project.',
-                Customer."No.",
-                Project."No.");
-
-        ConnectionMgt.GetActive(Connection);
-
-        if Connection.Environment = Connection.Environment::Production then
-            if not Confirm(
-                'Буде створено або оновлено клієнта %1 (%2) у ПРОДУКТИВНОМУ Proktek через підключення %3. Продовжити?',
-                false,
-                Customer."No.",
-                Customer.Name,
-                Connection.Code)
-            then
-                exit;
-
-        SyncCustomerNamed(
-            Connection,
-            Customer,
-            NamingMgt.BuildProjectCustomerName(Project),
-            Mapping);
+        Clear(Mapping);
+        if not Orchestration.SelectConnection(Connection, true) then
+            exit;
+        SyncProjectCustomerForConnection(Connection, Project, Mapping);
     end;
 
-    procedure SyncProjectCustomerForConnection(
-        var Connection: Record "SI Prok Connection";
-        var Project: Record Job;
-        var Mapping: Record "SI Prok Entity Mapping")
+    procedure SyncProjectCustomerForConnection(var Connection: Record "SI Prok Connection"; var Project: Record Job; var Mapping: Record "SI Prok Entity Mapping")
     var
-        Customer: Record Customer;
-        NamingMgt: Codeunit "SI Prok Naming Mgt.";
+        MasterData: Codeunit "SI Prok Master Data Mgt.";
     begin
-        Project.TestField("No.");
-        Project.TestField("SI Internal Customer No.");
-        Customer.Get(Project."SI Internal Customer No.");
-        if Customer."SI Customer Type" <> Customer."SI Customer Type"::"Internal Project" then
-            Error('Клієнт %1, прив''язаний до проєкту %2, не має типу Internal Project.', Customer."No.", Project."No.");
-        SyncCustomerNamed(Connection, Customer, NamingMgt.BuildProjectCustomerName(Project), Mapping);
+        MasterData.ProjectCustomer(Connection, Project, true, false, Mapping);
+    end;
+
+    procedure EnsureProjectCustomer(var Connection: Record "SI Prok Connection"; Project: Record Job; RequireActive: Boolean; var Mapping: Record "SI Prok Entity Mapping")
+    var
+        MasterData: Codeunit "SI Prok Master Data Mgt.";
+    begin
+        MasterData.ProjectCustomer(Connection, Project, false, RequireActive, Mapping);
     end;
 
     procedure SyncCustomer(
@@ -58,6 +30,8 @@ codeunit 57058 "SI Prok Customer Sync"
         var Customer: Record Customer;
         var Mapping: Record "SI Prok Entity Mapping")
     begin
+        if Customer."SI Customer Type" = Customer."SI Customer Type"::"Internal Project" then
+            Error('Внутрішнього клієнта проєкту синхронізуйте через Project Customer Sync.');
         SyncCustomerNamed(Connection, Customer, Customer.Name, Mapping);
     end;
 

@@ -8,12 +8,11 @@
         ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
         EnsureMgt: Codeunit "SI Prok Pilot Ensure";
         OrderSync: Codeunit "SI Prok Order Sync";
+        RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
     begin
         Allocation.TestField("Supply Method", Allocation."Supply Method"::Production);
         Allocation.TestField("Selected Recipe No.");
         Allocation.TestField("Selected Revision No.");
-        ValidateRecipeReadiness(Allocation);
-
         if IsNullGuid(Allocation."Execution System ID") then begin
             ExecutionMgt.ExecuteProduction(Allocation);
             Allocation.Get(Allocation."Decision No.", Allocation."Decision Line No.", Allocation."Line No.");
@@ -22,8 +21,6 @@
         if not ProdRequest.GetBySystemId(Allocation."Execution System ID") then
             Error('Документ виконання для розподілу %1/%2/%3 не знайдено.', Allocation."Decision No.", Allocation."Decision Line No.", Allocation."Line No.");
 
-        PrepareProdRequest(Allocation, ProdRequest);
-
         if ProdRequest."Proktek Order ID" <> 0 then
             Error('Для цього розподілу вже підтверджено Proktek Order ID %1. Повторний CREATE заблоковано.', ProdRequest."Proktek Order ID");
 
@@ -31,15 +28,13 @@
             if OrderSync.ReconcilePendingOrder(ProdRequest) then
                 exit;
 
-            if not Confirm(
-                'Попередній SAVE-ORDER повернув UUID %1, але повторний GET-ORDERS не знаходить цей Order у Proktek.\\Скинути непідтверджений локальний UUID і дозволити нову спробу CREATE?',
-                false, ProdRequest."Proktek Order UUID")
-            then
-                exit;
-
-            OrderSync.ResetUnconfirmedOrder(ProdRequest);
+            Message('Повторна звірка не підтвердила Order %1. UUID збережено; повторний CREATE заблоковано.', ProdRequest."Proktek Order UUID");
+            exit;
         end;
 
+        RequestMgt.AssertMESExportAllowed(ProdRequest);
+        AssertAllocationMatches(Allocation, ProdRequest);
+        ValidateRecipeReadiness(Allocation);
         ConnectionMgt.GetActive(Connection);
         if Connection.Environment = Connection.Environment::Production then
             if not Confirm(
@@ -86,25 +81,23 @@
         Readiness.ValidateRecipe(Allocation."Selected Recipe No.", Allocation."Selected Revision No.");
     end;
 
-    local procedure PrepareProdRequest(Allocation: Record "SI Supply Allocation"; var ProdRequest: Record "SI Concrete Prod Request")
-    var
-        Recipe: Record "SI Concrete Recipe";
-        FormulaProjector: Codeunit "SI Prok Formula Projector";
+    local procedure AssertAllocationMatches(Allocation: Record "SI Supply Allocation"; ProdRequest: Record "SI Concrete Prod Request")
     begin
-        Allocation.TestField("Selected Recipe No.");
-        Allocation.TestField("Selected Revision No.");
-        Recipe.Get(Allocation."Selected Recipe No.");
-
-        ProdRequest."Recipe No." := Allocation."Selected Recipe No.";
-        ProdRequest."Recipe Revision No." := Allocation."Selected Revision No.";
-        ProdRequest."Formula Code" := CopyStr(
-            FormulaProjector.BuildRecipeFormulaIntegrationKey(Allocation."Selected Recipe No.", Allocation."Selected Revision No."),
-            1, MaxStrLen(ProdRequest."Formula Code"));
-        ProdRequest."Formula Description" := CopyStr(
-            StrSubstNo('%1 v.%2', Recipe.Description, Allocation."Selected Revision No."),
-            1, MaxStrLen(ProdRequest."Formula Description"));
-        ProdRequest."Recipe Type" := ProdRequest."Recipe Type"::Base;
-        ProdRequest.Modify(false);
+        if (Allocation."Decision No." <> ProdRequest."Supply Decision No.") or
+           (Allocation."Decision Line No." <> ProdRequest."Supply Decision Line No.") or
+           (Allocation."Line No." <> ProdRequest."Supply Allocation Line No.") or
+           (Allocation."Selected Recipe No." <> ProdRequest."Recipe No.") or
+           (Allocation."Selected Revision No." <> ProdRequest."Recipe Revision No.") or
+           (Allocation."Item No." <> ProdRequest."Item No.") or
+           (Allocation."Variant Code" <> ProdRequest."Variant Code") or
+           (Allocation.Quantity <> ProdRequest.Quantity) or
+           (Allocation."Unit of Measure Code" <> ProdRequest."Unit of Measure Code") or
+           (Allocation."Required on Site At" <> ProdRequest."Required Date/Time") or
+           (Allocation."Source Location Code" <> ProdRequest."Source Location Code") or
+           (Allocation."Target Location Code" <> ProdRequest."Location Code") or
+           (Allocation."Construction Site Code" <> ProdRequest."Construction Site Code")
+        then
+            Error('Параметри розподілу не збігаються із зафіксованою заявкою %1. Зміна заявки та відправлення заборонені.', ProdRequest."Entry No.");
     end;
 
     local procedure IsNullGuid(Value: Guid): Boolean
