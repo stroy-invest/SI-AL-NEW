@@ -3,7 +3,8 @@ page 60014 "SI Project System FactBox"
     PageType = CardPart;
     SourceTable = Job;
     ApplicationArea = All;
-    Caption = 'Системна інформація';
+    Caption = 'Реквізити проєкту';
+    Editable = false;
 
     layout
     {
@@ -11,14 +12,32 @@ page 60014 "SI Project System FactBox"
         {
             group(Projection)
             {
-                Caption = 'Внутрішня SI-проєкція';
+                Caption = 'Реквізити проєкту';
 
+                field(LocationDisplayName; LocationDisplayName)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Склад проєкту';
+                }
                 field("SI Internal Customer No."; Rec."SI Internal Customer No.")
                 {
                     ApplicationArea = All;
-                    Caption = 'Внутрішній SI-клієнт';
+                    Caption = 'Код внутр. клієнта';
+                    DrillDown = true;
                     Editable = false;
-                    ToolTip = 'Системний Customer, який є технічною проєкцією будівельного проєкту для інтеграцій.';
+
+                    trigger OnDrillDown()
+                    var
+                        InternalCustomer: Record Customer;
+                    begin
+                        if (Rec."SI Internal Customer No." <> '') and InternalCustomer.Get(Rec."SI Internal Customer No.") then
+                            Page.Run(Page::"Customer Card", InternalCustomer);
+                    end;
+                }
+                field(InternalCustomerDisplayName; InternalCustomerDisplayName)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Внутрішній клієнт';
                 }
                 field(ProjectionState; ProjectionState)
                 {
@@ -59,11 +78,22 @@ page 60014 "SI Project System FactBox"
     }
 
     trigger OnAfterGetRecord()
+    var
+        Customer: Record Customer;
+        Location: Record Location;
     begin
+        Clear(LocationDisplayName);
+        Clear(InternalCustomerDisplayName);
+        if (Rec."Location Code" <> '') and Location.Get(Rec."Location Code") then
+            LocationDisplayName := Location.Name;
+        if (Rec."SI Internal Customer No." <> '') and Customer.Get(Rec."SI Internal Customer No.") then
+            InternalCustomerDisplayName := Customer.Name;
         ProjectionState := InternalCustomerMgt.GetProjectionState(Rec);
     end;
 
     var
         InternalCustomerMgt: Codeunit "SI Internal Customer Mgt.";
         ProjectionState: Text[50];
+        LocationDisplayName: Text[100];
+        InternalCustomerDisplayName: Text[100];
 }

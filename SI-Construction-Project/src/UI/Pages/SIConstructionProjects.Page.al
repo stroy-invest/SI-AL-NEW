@@ -25,6 +25,27 @@ page 60010 "SI Construction Projects"
                     ApplicationArea = All;
                     Caption = 'Коротка назва';
                 }
+                field(InternalCustomerNo; Rec."SI Internal Customer No.")
+                {
+                    ApplicationArea = All;
+                    Caption = 'Код внутр. клієнта';
+                    DrillDown = true;
+                    Editable = false;
+
+                    trigger OnDrillDown()
+                    var
+                        InternalCustomer: Record Customer;
+                    begin
+                        if (Rec."SI Internal Customer No." <> '') and InternalCustomer.Get(Rec."SI Internal Customer No.") then
+                            Page.Run(Page::"Customer Card", InternalCustomer);
+                    end;
+                }
+                field(InternalCustomerDisplayName; InternalCustomerDisplayName)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Внутрішній клієнт';
+                    Editable = false;
+                }
                 field("SI Project Status"; Rec."SI Project Status")
                 {
                     ApplicationArea = All;
@@ -96,11 +117,15 @@ page 60010 "SI Construction Projects"
         AssignmentMgt: Codeunit "SI Project Assignment Mgt.";
     begin
         Clear(CustomerDisplayName);
+        Clear(InternalCustomerDisplayName);
         Clear(LocationDisplayName);
         Clear(ProjectManagerDisplayName);
 
         if (Rec."Sell-to Customer No." <> '') and Customer.Get(Rec."Sell-to Customer No.") then
             CustomerDisplayName := Customer.Name;
+
+        if (Rec."SI Internal Customer No." <> '') and Customer.Get(Rec."SI Internal Customer No.") then
+            InternalCustomerDisplayName := Customer.Name;
 
         if (Rec."Location Code" <> '') and Location.Get(Rec."Location Code") then
             LocationDisplayName := Location.Name;
@@ -111,6 +136,7 @@ page 60010 "SI Construction Projects"
 
     var
         CustomerDisplayName: Text[100];
+        InternalCustomerDisplayName: Text[100];
         LocationDisplayName: Text[100];
         ProjectManagerDisplayName: Text[100];
 }

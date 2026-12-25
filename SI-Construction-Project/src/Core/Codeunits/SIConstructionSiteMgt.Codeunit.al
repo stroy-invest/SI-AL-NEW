@@ -120,8 +120,18 @@ codeunit 60003 "SI Construction Site Mgt."
     begin
         Project.Get(Site."Project No.");
         InternalCustomerMgt.ValidateInternalSICustomer(Project, InternalCustomer);
-        Site.TestField("Ship-to Code");
+        // Older sites may have no Ship-to link yet. Initialize it on demand;
+        // the existing Ensure method creates the record and persists the link.
+        // Re-read under lock so a repeated action does not create a second address.
+        if Site."Ship-to Code" = '' then begin
+            Site.LockTable();
+            Site.Get(Site."Project No.", Site."Site Code");
+            if Site."Ship-to Code" = '' then
+                EnsureSiteShipTo(Site);
+        end;
         ShipTo.Get(InternalCustomer."No.", Site."Ship-to Code");
+        // Persist the link before opening a modal card in BC.
+        Commit();
         Page.RunModal(Page::"SI Site Delivery Address", ShipTo);
     end;
 

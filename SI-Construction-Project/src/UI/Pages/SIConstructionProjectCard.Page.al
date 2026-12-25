@@ -52,13 +52,6 @@ page 60011 "SI Construction Project Card"
                         ValidateCustomerDisplayName();
                     end;
                 }
-                field(LocationDisplayName; LocationDisplayName)
-                {
-                    ApplicationArea = All;
-                    Caption = 'Склад проєкту';
-                    Editable = false;
-                    ToolTip = 'Показує системний склад будівельного проєкту. Склад створюється та прив''язується автоматично.';
-                }
             }
             group(ConstructionSites)
             {
@@ -210,6 +203,14 @@ page 60011 "SI Construction Project Card"
                     ApplicationArea = All;
                     Caption = 'Адреса 2';
                 }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(ProjectSystemFactBox; "SI Project System FactBox")
+            {
+                ApplicationArea = All;
+                SubPageLink = "No." = field("No.");
             }
         }
     }
@@ -647,16 +648,12 @@ page 60011 "SI Construction Project Card"
     local procedure RefreshDisplayValues()
     var
         Customer: Record Customer;
-        Location: Record Location;
     begin
         Clear(CustomerDisplayName);
-        Clear(LocationDisplayName);
 
         if (Rec."Sell-to Customer No." <> '') and Customer.Get(Rec."Sell-to Customer No.") then
             CustomerDisplayName := Customer.Name;
 
-        if (Rec."Location Code" <> '') and Location.Get(Rec."Location Code") then
-            LocationDisplayName := Location.Name;
     end;
 
     local procedure LookupCustomer(): Boolean
@@ -710,6 +707,5 @@ page 60011 "SI Construction Project Card"
         SitesShowingAll: Boolean;
         ConstructionProjectMgt: Codeunit "SI Construction Project Mgt.";
         CustomerDisplayName: Text[100];
-        LocationDisplayName: Text[100];
         RespGridReady: Boolean;
 }

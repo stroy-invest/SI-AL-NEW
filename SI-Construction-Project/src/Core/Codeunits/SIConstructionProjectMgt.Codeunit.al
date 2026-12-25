@@ -58,6 +58,7 @@ codeunit 60001 "SI Construction Project Mgt."
     begin
         InternalCustomerMgt.EnsureInternalSICustomer(Project, InternalCustomer);
         EnsureProjectLocation(Project);
+        InternalCustomerMgt.EnsureProjectShipTo(Project, InternalCustomer);
         ConstructionSiteMgt.EnsureDefaultSite(Project, DefaultSite);
         JobTaskMgt.EnsureProjectTasksSite(Project);
     end;

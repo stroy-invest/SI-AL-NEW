@@ -86,8 +86,11 @@ page 60019 "SI Construction Site Card"
                 var
                     SiteMgt: Codeunit "SI Construction Site Mgt.";
                 begin
-                    Rec.TestField("Ship-to Code");
+                    CurrPage.SaveRecord();
                     SiteMgt.OpenSiteShipTo(Rec);
+                    // The address link may have been created by the action.
+                    Rec.Get(Rec."Project No.", Rec."Site Code");
+                    RefreshDeliveryAddressDisplay();
                     CurrPage.Update(false);
                 end;
             }
@@ -158,6 +161,11 @@ page 60019 "SI Construction Site Card"
         }
     }
     trigger OnAfterGetRecord()
+    begin
+        RefreshDeliveryAddressDisplay();
+    end;
+
+    local procedure RefreshDeliveryAddressDisplay()
     var
         Project: Record Job;
         ShipTo: Record "Ship-to Address";

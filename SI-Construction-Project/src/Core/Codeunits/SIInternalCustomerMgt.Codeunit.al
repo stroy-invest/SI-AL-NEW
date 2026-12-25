@@ -2,7 +2,8 @@ codeunit 60000 "SI Internal Customer Mgt."
 {
     Permissions =
         tabledata Customer = rim,
-        tabledata Job = rm;
+        tabledata Job = rm,
+        tabledata "Ship-to Address" = rim;
 
     procedure EnsureInternalSICustomer(var Project: Record Job; var InternalCustomer: Record Customer)
     begin
@@ -12,11 +13,12 @@ codeunit 60000 "SI Internal Customer Mgt."
         if FindInternalSICustomer(Project, InternalCustomer) then begin
             EnsureLinks(Project, InternalCustomer);
             SyncInternalSICustomer(Project, InternalCustomer);
-            exit;
+        end else begin
+            CreateInternalSICustomer(Project, InternalCustomer);
+            EnsureLinks(Project, InternalCustomer);
         end;
 
-        CreateInternalSICustomer(Project, InternalCustomer);
-        EnsureLinks(Project, InternalCustomer);
+        EnsureProjectShipTo(Project, InternalCustomer);
     end;
 
     procedure FindInternalSICustomer(Project: Record Job; var InternalCustomer: Record Customer): Boolean
@@ -80,22 +82,75 @@ codeunit 60000 "SI Internal Customer Mgt."
             Changed := true;
         end;
 
+        // Existing internal customers may predate the address projection.
+        // Fill missing values, without overwriting an address entered manually.
+        if FillMissingAddress(Project, InternalCustomer) then
+            Changed := true;
+
         if Changed then
             InternalCustomer.Modify(true);
     end;
 
     procedure RepairInternalSICustomer(var Project: Record Job; var InternalCustomer: Record Customer)
     begin
-        Project.TestField("No.");
+        EnsureInternalSICustomer(Project, InternalCustomer);
+    end;
 
-        if FindInternalSICustomer(Project, InternalCustomer) then begin
-            EnsureLinks(Project, InternalCustomer);
-            SyncInternalSICustomer(Project, InternalCustomer);
+    // PROJECT is a dedicated project-level address, independent of the
+    // SITE-xxxx addresses owned by individual construction sites.
+    procedure EnsureProjectShipTo(Project: Record Job; InternalCustomer: Record Customer)
+    var
+        ShipTo: Record "Ship-to Address";
+        PreviousShipTo: Record "Ship-to Address";
+        Exists: Boolean;
+    begin
+        ShipTo.LockTable();
+        Exists := ShipTo.Get(InternalCustomer."No.", 'PROJECT');
+        if Exists then
+            PreviousShipTo := ShipTo
+        else begin
+            ShipTo.Init();
+            ShipTo.Validate("Customer No.", InternalCustomer."No.");
+            ShipTo.Validate(Code, 'PROJECT');
+        end;
+
+        ShipTo.Name := CopyStr(Project.Description, 1, MaxStrLen(ShipTo.Name));
+        // Copy the complete project address at creation, and refresh it during
+        // an explicit projection sync when Job has a street address. If Job is
+        // unfilled, do not erase a previously populated project Ship-to.
+        if not Exists or (Project."SI Address" <> '') or (Project."SI Address 2" <> '') or
+           ((ShipTo.Address = '') and (ShipTo."Address 2" = ''))
+        then begin
+            ShipTo."Country/Region Code" := Project."SI Country/Region Code";
+            ShipTo."Post Code" := Project."SI Post Code";
+            ShipTo.County := Project."SI County";
+            ShipTo.City := Project."SI City";
+            ShipTo.Address := Project."SI Address";
+            ShipTo."Address 2" := Project."SI Address 2";
+            ShipTo."SI District" := Project."SI District";
+        end;
+
+        // Internal Customer can be created before the system Location.
+        // Infrastructure initialization calls this again after provisioning it.
+        if Project."Location Code" <> '' then
+            ShipTo."Location Code" := Project."Location Code";
+
+        if not Exists then begin
+            ShipTo.Insert(true);
             exit;
         end;
 
-        CreateInternalSICustomer(Project, InternalCustomer);
-        EnsureLinks(Project, InternalCustomer);
+        if (ShipTo.Name <> PreviousShipTo.Name) or
+           (ShipTo."Country/Region Code" <> PreviousShipTo."Country/Region Code") or
+           (ShipTo."Post Code" <> PreviousShipTo."Post Code") or
+           (ShipTo.County <> PreviousShipTo.County) or
+           (ShipTo.City <> PreviousShipTo.City) or
+           (ShipTo.Address <> PreviousShipTo.Address) or
+           (ShipTo."Address 2" <> PreviousShipTo."Address 2") or
+           (ShipTo."SI District" <> PreviousShipTo."SI District") or
+           (ShipTo."Location Code" <> PreviousShipTo."Location Code")
+        then
+            ShipTo.Modify(true);
     end;
 
     procedure ValidateInternalSICustomer(Project: Record Job; var InternalCustomer: Record Customer)
@@ -152,7 +207,46 @@ codeunit 60000 "SI Internal Customer Mgt."
         InternalCustomer.Validate(Name, BuildInternalCustomerName(Project));
         InternalCustomer."SI Customer Type" := InternalCustomer."SI Customer Type"::"Internal Project";
         InternalCustomer.Validate("SI Project No.", Project."No.");
+        // The new internal customer is the projection of this project.
+        // Assign the complete address explicitly; no new mandatory fields.
+        InternalCustomer."Country/Region Code" := Project."SI Country/Region Code";
+        InternalCustomer."Post Code" := Project."SI Post Code";
+        InternalCustomer.County := Project."SI County";
+        InternalCustomer.City := Project."SI City";
+        InternalCustomer.Address := Project."SI Address";
+        InternalCustomer."Address 2" := Project."SI Address 2";
         InternalCustomer.Modify(true);
+    end;
+
+    local procedure FillMissingAddress(Project: Record Job; var InternalCustomer: Record Customer): Boolean
+    var
+        Changed: Boolean;
+    begin
+        if (InternalCustomer."Country/Region Code" = '') and (Project."SI Country/Region Code" <> '') then begin
+            InternalCustomer."Country/Region Code" := Project."SI Country/Region Code";
+            Changed := true;
+        end;
+        if (InternalCustomer."Post Code" = '') and (Project."SI Post Code" <> '') then begin
+            InternalCustomer."Post Code" := Project."SI Post Code";
+            Changed := true;
+        end;
+        if (InternalCustomer.County = '') and (Project."SI County" <> '') then begin
+            InternalCustomer.County := Project."SI County";
+            Changed := true;
+        end;
+        if (InternalCustomer.City = '') and (Project."SI City" <> '') then begin
+            InternalCustomer.City := Project."SI City";
+            Changed := true;
+        end;
+        if (InternalCustomer.Address = '') and (Project."SI Address" <> '') then begin
+            InternalCustomer.Address := Project."SI Address";
+            Changed := true;
+        end;
+        if (InternalCustomer."Address 2" = '') and (Project."SI Address 2" <> '') then begin
+            InternalCustomer."Address 2" := Project."SI Address 2";
+            Changed := true;
+        end;
+        exit(Changed);
     end;
 
     local procedure EnsureLinks(var Project: Record Job; var InternalCustomer: Record Customer)
@@ -211,13 +305,7 @@ codeunit 60000 "SI Internal Customer Mgt."
     end;
 
     local procedure BuildInternalCustomerName(Project: Record Job): Text[100]
-    var
-        Result: Text;
     begin
-        Result := StrSubstNo('PROJECT %1', Project."No.");
-        if Project.Description <> '' then
-            Result := Result + ' - ' + Project.Description;
-
-        exit(CopyStr(Result, 1, 100));
+        exit(Project.Description);
     end;
 }
