@@ -93,6 +93,7 @@
             // Preserve the final response body for the capture archive on errors too.
             ResponseText := ResponseBuffer.GetBodyText();
             if ResponseBuffer."Result Type" = ResponseBuffer."Result Type"::Success then begin
+                ValidateResponsePage(ResponseText, PageNo);
                 exit;
             end;
 
@@ -284,6 +285,7 @@
         ValidateTransportResponse(ResponseBuffer);
 
         ResponseText := ResponseBuffer.GetBodyText();
+        ValidateResponsePage(ResponseText, 1);
         ParseResponse(
             ResponseText,
             SummaryText,
@@ -300,7 +302,7 @@
     end;
 
     // Single canonical request builder for both production capture and the
-    // Connection Card GET-PRODUCTIONS test. Matches the Postman-verified payload.
+    // Connection Card GET-PRODUCTIONS test.
     procedure BuildGetProductionsRequestBody(
         Session: Record "SI Prok Session";
         StartDate: Date;
@@ -325,11 +327,53 @@
         RequestJson.Add('startDate', FormatDateTime(StartDate, false));
         RequestJson.Add('endDate', FormatDateTime(EndDate, true));
         RequestJson.Add('santral_id', PlantArray);
-        // Verified PROD contract: only five JSON fields; always request details.
+        // Keep the existing production detail contract and send the requested
+        // pagination explicitly; otherwise Proktek returns its default page 1.
         RequestJson.Add('hide_details', false);
+        RequestJson.Add('perpage', PerPage);
+        RequestJson.Add('page', PageNo);
 
         RequestJson.WriteTo(RequestBody);
         exit(RequestBody);
+    end;
+
+    local procedure ValidateResponsePage(ResponseText: Text; ExpectedPage: Integer)
+    var
+        ResponseJson: JsonObject;
+        ResponseStatus: Boolean;
+        ActualPage: Integer;
+        TotalPages: Integer;
+        TotalRecords: Integer;
+    begin
+        // Leave transport, malformed JSON and responseStatus=false diagnostics
+        // to the existing response parsers. Validate only successful responses.
+        if not ResponseJson.ReadFrom(ResponseText) then
+            exit;
+        if not TryGetBoolean(ResponseJson, 'responseStatus', ResponseStatus) then
+            exit;
+        if not ResponseStatus then
+            exit;
+
+        TryGetInteger(ResponseJson, 'totalpages', TotalPages);
+        if not TryGetInteger(ResponseJson, 'page', ActualPage) then begin
+            // A single-page response without page metadata can still be consumed.
+            // Once multiple pages are involved, an unconfirmed page is unsafe.
+            if (ExpectedPage > 1) or (TotalPages > 1) then
+                Error('GetProductions: не підтверджено номер сторінки %1 (відсутнє поле page).', ExpectedPage);
+            exit;
+        end;
+
+        if ActualPage = ExpectedPage then
+            exit;
+
+        // Some empty results may use page=0. Do not reject an explicitly
+        // empty first-page result solely because of this convention.
+        if (ExpectedPage = 1) and (ActualPage = 0) and (TotalPages <= 1) then
+            if TryGetInteger(ResponseJson, 'totalrecords', TotalRecords) then
+                if TotalRecords = 0 then
+                    exit;
+
+        Error('GetProductions: запитано сторінку %1, отримано сторінку %2. Імпорт неповний.', ExpectedPage, ActualPage);
     end;
 
     local procedure BuildPlantArray(PlantIdsText: Text; var PlantArray: JsonArray)

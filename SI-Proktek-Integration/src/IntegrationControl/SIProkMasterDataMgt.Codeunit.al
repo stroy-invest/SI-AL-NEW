@@ -94,6 +94,7 @@ codeunit 57200 "SI Prok Master Data Mgt."
         Verify: JsonObject;
         HadMapping: Boolean;
         Found: Boolean;
+        RequiresUpdate: Boolean;
         RemoteUUID: Guid;
         SavedUUID: Guid;
         RemoteID: BigInteger;
@@ -112,7 +113,11 @@ codeunit 57200 "SI Prok Master Data Mgt."
             CheckOtherMapping(Mapping, RemoteUUID, ExternalCode);
             if RequireActive and not ReadActive(Existing) then
                 Error('Сутність %1 неактивна в Proktek. Виконайте ручну синхронізацію.', ExternalCode);
-            if not Synchronize or ManagedEqual(Existing, Desired) then begin
+            // EnsureForOrder uses the confirmed identity, without comparing
+            // editable master-data fields. AL Boolean OR is not short-circuit.
+            if Synchronize then
+                RequiresUpdate := not ManagedEqual(Existing, Desired);
+            if not RequiresUpdate then begin
                 if not HadMapping or (Mapping."Proktek UUID" <> RemoteUUID) or
                    (Mapping."Proktek Internal Code" <> RemoteID) or (Mapping."Last Sync At" = 0DT) then
                     ResultText := 'Прив’язано / актуалізовано Mapping'
@@ -454,16 +459,17 @@ codeunit 57200 "SI Prok Master Data Mgt."
         ActualText: Text;
         DesiredText: Text;
     begin
-        foreach KeyName in Desired.Keys() do begin
-            if not Actual.Get(KeyName, ActualToken) then
-                exit(false);
-            Desired.Get(KeyName, DesiredToken);
-            if KeyName = 'musteri_uuid' then begin
-                if ReadUUID(Actual, KeyName) <> ReadUUID(Desired, KeyName) then
+        foreach KeyName in Desired.Keys() do
+            // For Site, musteri_kod is the auxiliary numeric Customer ID
+            // sent in SAVE. The authoritative parent link is musteri_uuid
+            // (also verified by ReadEntity). GET need not echo a numeric ID.
+            // Customer's own musteri_kod remains its external business code.
+            if not ((KeyName = 'musteri_kod') and Desired.Contains('santiye_kod')) then begin
+                if not Actual.Get(KeyName, ActualToken) then
                     exit(false);
-            end else
-                if (KeyName = 'musteri_kod') and Desired.Contains('santiye_kod') then begin
-                    if ActualToken.AsValue().AsBigInteger() <> DesiredToken.AsValue().AsBigInteger() then
+                Desired.Get(KeyName, DesiredToken);
+                if KeyName = 'musteri_uuid' then begin
+                    if ReadUUID(Actual, KeyName) <> ReadUUID(Desired, KeyName) then
                         exit(false);
                 end else begin
                     if ActualToken.AsValue().IsNull() then begin
@@ -476,7 +482,7 @@ codeunit 57200 "SI Prok Master Data Mgt."
                             exit(false);
                     end;
                 end;
-        end;
+            end;
         exit(true);
     end;
 
