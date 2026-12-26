@@ -2,7 +2,7 @@ page 57098 "SI Prok Raw API Responses"
 {
     PageType = List;
     SourceTable = "SI Prok Raw API Response";
-    Caption = 'Архів відповідей Proktek';
+    Caption = 'Архів виробничих фактів Proktek';
     ApplicationArea = All;
     UsageCategory = Tasks;
     Editable = false;
@@ -32,6 +32,20 @@ page 57098 "SI Prok Raw API Responses"
     {
         area(Processing)
         {
+            action(OpenTechnicalLogs)
+            {
+                Caption = 'Технічний журнал Proktek';
+                ApplicationArea = All;
+                Image = Archive;
+                RunObject = page "SI Prok Technical API Logs";
+            }
+            action(OpenConfigArchive)
+            {
+                Caption = 'Архів конфігурацій матеріалів';
+                ApplicationArea = All;
+                Image = Archive;
+                RunObject = page "SI Prok Material Config Arch.";
+            }
             action(RecoverProductionFact)
             {
                 Caption = 'Прив’язати до заявки та повторити обробку';
@@ -61,4 +75,15 @@ page 57098 "SI Prok Raw API Responses"
             }
         }
     }
+
+    trigger OnOpenPage()
+    var
+        PreviousFilterGroup: Integer;
+    begin
+        // Keep the archive classification separate from user/page filters.
+        PreviousFilterGroup := Rec.FilterGroup();
+        Rec.FilterGroup(100);
+        Rec.SetFilter("API Operation", '%1|%2', 'GETPRODUCTIONDETAILS', 'RECOVERY');
+        Rec.FilterGroup(PreviousFilterGroup);
+    end;
 }

@@ -24,6 +24,13 @@ page 57210 "SI Prok Operations Setup"
                 field("Sync Interval Minutes"; Rec."Sync Interval Minutes") { ApplicationArea = All; }
                 field("Sync Lookback Days"; Rec."Sync Lookback Days") { ApplicationArea = All; }
             }
+            group(TechnicalRetention)
+            {
+                Caption = 'Технічний журнал';
+                field("Technical Cleanup Enabled"; Rec."Technical Cleanup Enabled") { ApplicationArea = All; }
+                field("Technical Retention Days"; Rec."Technical Retention Days") { ApplicationArea = All; }
+                field("Cleanup Interval Hours"; Rec."Cleanup Interval Hours") { ApplicationArea = All; }
+            }
             group(Processing)
             {
                 Caption = 'Облік після фіксації відвантаження';
@@ -37,6 +44,28 @@ page 57210 "SI Prok Operations Setup"
     {
         area(Processing)
         {
+            action(ApplyCleanupJobQueue)
+            {
+                Caption = 'Налаштувати Job Queue очищення';
+                ApplicationArea = All;
+                Image = Setup;
+                trigger OnAction()
+                var
+                    Schedule: Codeunit "SI Prok Cleanup Schedule";
+                begin
+                    CurrPage.SaveRecord();
+                    Schedule.Apply(Rec."Connection Code");
+                    Message('Налаштування черги очищення застосовано. Автоматичне очищення залежить від ознаки дозволу та стану Job Queue.');
+                end;
+            }
+            action(OpenTechnicalLogs)
+            {
+                Caption = 'Технічний журнал Proktek';
+                ApplicationArea = All;
+                Image = Archive;
+                RunObject = page "SI Prok Technical API Logs";
+                RunPageLink = "Connection Code" = field("Connection Code");
+            }
             action(ApplyJobQueue)
             {
                 Caption = 'Налаштувати Job Queue';

@@ -181,6 +181,7 @@ codeunit 57094 "SI Prok Capture Mgt."
         PageNo: Integer;
         TotalPages: Integer;
         Archive: Record "SI Prok Raw API Response";
+        TechnicalLogMgt: Codeunit "SI Prok Technical Log Mgt.";
         ConfigurationArchive: Record "SI Prok Raw API Response";
         ConfigurationResponse: Text;
         ConfigurationArchiveEntryNo: Integer;
@@ -202,23 +203,24 @@ codeunit 57094 "SI Prok Capture Mgt."
             ClearLastError();
             if not TryGetPage(Connection, DateFrom, DateTo, PageNo, ResponseText) then begin
                 ErrorText := GetLastErrorText();
-                ArchiveResponse(Connection.Code, 'GetProductions', '', ResponseText, Mode, Archive);
-                MarkError(Archive, 'Не вдалося отримати індекс виробництва. ' + ErrorText);
+                TechnicalLogMgt.WriteIndex(Connection.Code, Mode, ResponseText, false,
+                    'Не вдалося отримати індекс виробництва. ' + ErrorText);
                 Commit();
                 Failed += 1;
                 exit;
             end;
-            ArchiveResponse(Connection.Code, 'GetProductions', '', ResponseText, Mode, Archive);
-            Commit(); // Raw evidence is durable before normalization.
             Clear(PageUuids);
             ClearLastError();
             if not TryParseIndex(ResponseText, PageUuids, TotalPages) then begin
-                MarkError(Archive, GetLastErrorText());
+                ErrorText := GetLastErrorText();
+                TechnicalLogMgt.WriteIndex(Connection.Code, Mode, ResponseText, false, ErrorText);
                 Commit();
                 Failed += 1;
                 exit;
             end;
-            MarkProcessed(Archive);
+            // The list is technical evidence only. Record the final status in
+            // one write; cleanup cannot delete a row while it is being updated.
+            TechnicalLogMgt.WriteIndex(Connection.Code, Mode, ResponseText, true, '');
             Commit();
             foreach Uuid in PageUuids do
                 if not Seen.ContainsKey(LowerCase(Uuid)) then begin

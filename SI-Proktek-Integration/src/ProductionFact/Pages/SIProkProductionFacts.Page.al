@@ -280,10 +280,24 @@ page 57091 "SI Prok Production Facts"
 
             action(OpenRawArchive)
             {
-                Caption = 'Архів JSON Proktek';
+                Caption = 'Архів виробничих фактів Proktek';
                 ApplicationArea = All;
                 Image = Archive;
                 RunObject = page "SI Prok Raw API Responses";
+            }
+            action(OpenTechnicalLogs)
+            {
+                Caption = 'Технічний журнал Proktek';
+                ApplicationArea = All;
+                Image = Archive;
+                RunObject = page "SI Prok Technical API Logs";
+            }
+            action(OpenConfigArchive)
+            {
+                Caption = 'Архів конфігурацій матеріалів';
+                ApplicationArea = All;
+                Image = Archive;
+                RunObject = page "SI Prok Material Config Arch.";
             }
             action(AuditConcreteIdentity)
             {

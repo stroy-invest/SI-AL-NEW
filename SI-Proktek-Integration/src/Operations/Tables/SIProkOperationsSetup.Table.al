@@ -37,6 +37,26 @@ table 57210 "SI Prok Operations Setup"
             Caption = 'Режим проведення після першого друку';
             ToolTip = 'Manual: перегляд журналу та підтвердження проведення. Automatic: проведення після першої прийнятої дії «Надрукувати». Фізичний друк RDL ще не підключено.';
         }
+        field(30; "Technical Cleanup Enabled"; Boolean)
+        {
+            Caption = 'Автоматичне очищення технічного журналу';
+            InitValue = true;
+            ToolTip = 'Дозволяє очищення технічного журналу в окремому Job Queue. Архів фактів та конфігурацій не очищається.';
+        }
+        field(31; "Technical Retention Days"; Integer)
+        {
+            Caption = 'Термін зберігання, днів';
+            InitValue = 14;
+            MinValue = 1;
+            ToolTip = 'Видаляються записи технічного журналу, отримані раніше початку дня Today мінус цей термін.';
+        }
+        field(32; "Cleanup Interval Hours"; Integer)
+        {
+            Caption = 'Інтервал очищення, год';
+            InitValue = 24;
+            MinValue = 1;
+            ToolTip = 'Застосовується до окремої черги дією «Налаштувати Job Queue очищення».';
+        }
     }
 
     keys
