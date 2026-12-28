@@ -7,6 +7,7 @@ page 57220 "SI Prok Fact Hierarchy"
     ApplicationArea = All;
     UsageCategory = Lists;
     Editable = false;
+    SourceTableView = sorting("Entry No.") order(ascending);
 
     layout
     {
@@ -22,16 +23,20 @@ page 57220 "SI Prok Fact Hierarchy"
                 field("Display Name"; Rec."Display Name")
                 {
                     ApplicationArea = All;
-                    Caption = 'Заявка / факт / партія';
+                    Caption = 'Заявка / факт';
+                    Style = Strong;
+                    StyleExpr = IsGroupNode;
                     DrillDown = true;
-                    ToolTip = 'Відкрити заявку BC або картку конкретного виробничого факту.';
+                    ToolTip = 'Відкрити заявку BC або картку конкретного виробничого факту. № факту — Production ID Proktek; за відсутності ID показано номер запису BC.';
                     trigger OnDrillDown()
                     begin
                         OpenCurrentRecord();
                     end;
                 }
-                field("Source No."; Rec."Source No.") { ApplicationArea = All; }
-                field("Item No."; Rec."Item No.") { ApplicationArea = All; }
+                field("Concrete Name"; Rec."Concrete Name") { ApplicationArea = All; }
+                field("Source No."; Rec."Source No.") { ApplicationArea = All; Visible = false; }
+                field("Item No."; Rec."Item No.") { ApplicationArea = All; Caption = 'Код бетону'; Visible = false; }
+                field("Variant Code"; Rec."Variant Code") { ApplicationArea = All; Visible = false; }
                 field("Production Date/Time"; Rec."Production Date/Time") { ApplicationArea = All; }
                 field("Truck Plate"; Rec."Truck Plate") { ApplicationArea = All; }
                 field("Proktek Order No."; Rec."Proktek Order No.") { ApplicationArea = All; }
@@ -142,6 +147,11 @@ page 57220 "SI Prok Fact Hierarchy"
         BuildTree();
     end;
 
+    trigger OnAfterGetRecord()
+    begin
+        IsGroupNode := Rec."Node Type" <> Rec."Node Type"::Fact;
+    end;
+
     trigger OnAfterGetCurrRecord()
     var
         Fact: Record "SI Prok Production Fact";
@@ -161,51 +171,81 @@ page 57220 "SI Prok Fact Hierarchy"
     local procedure BuildTree()
     var
         Request: Record "SI Concrete Prod Request";
-        GroupRequest: Record "SI Concrete Prod Request";
+        FactIndex: Record "SI Prok Fact Tree Buffer" temporary;
         Seen: Dictionary of [Text, Boolean];
-        GroupKey: Text;
+        GroupKey: Text[60];
         RootEntryNo: Integer;
-        FactNo: Integer;
         ActualQty: Decimal;
         ActualKnown: Boolean;
-        IncludedCount: Integer;
+        FactCount: Integer;
     begin
         Rec.Reset();
         Rec.DeleteAll();
         NextEntryNo := 0;
+        BuildFactIndex(FactIndex);
 
-        // Every BC production request is shown, even when it has no facts.
-        // A source Supply Request can own several production requests.
+        // Keep every BC request visible, including requests without facts.
+        // One Supply Request can own several production requests. All their
+        // linked facts share the same sorted index group.
+        Request.SetCurrentKey("Entry No.");
         if Request.FindSet() then
             repeat
                 GroupKey := BuildGroupKey(Request);
                 if not Seen.ContainsKey(GroupKey) then begin
                     Seen.Add(GroupKey, true);
                     InsertRoot(Request, RootEntryNo);
-                    FactNo := 0;
-                    ActualQty := 0;
+                    Clear(ActualQty);
                     ActualKnown := true;
-                    IncludedCount := 0;
-                    if IsSupplyGroup(Request) then begin
-                        GroupRequest.SetRange("Source Type", GroupRequest."Source Type"::"Supply Request");
-                        GroupRequest.SetRange("Source No.", Request."Source No.");
-                        if GroupRequest.FindSet() then
-                            repeat
-                                InsertRequestFacts(GroupRequest, FactNo, ActualQty, ActualKnown, IncludedCount);
-                            until GroupRequest.Next() = 0;
-                        GroupRequest.Reset();
-                    end else
-                        InsertRequestFacts(Request, FactNo, ActualQty, ActualKnown, IncludedCount);
-                    FinishRoot(RootEntryNo, FactNo, ActualQty, ActualKnown, IncludedCount, false);
+                    Clear(FactCount);
+                    InsertRequestFacts(FactIndex, GroupKey, ActualQty, ActualKnown, FactCount);
+                    FinishNode(RootEntryNo, ActualQty, ActualKnown, FactCount, false);
                 end;
             until Request.Next() = 0;
 
-        // Separate genuine no-order facts from Proktek orders not linked to BC.
-        InsertOtherFacts(Enum::"SI Prok PF Link State"::WithoutOrder);
-        InsertOtherFacts(Enum::"SI Prok PF Link State"::Unmatched);
-        InsertOtherFacts(Enum::"SI Prok PF Link State"::Broken);
+        InsertOtherFacts(FactIndex, Enum::"SI Prok PF Link State"::WithoutOrder);
+        InsertOtherFacts(FactIndex, Enum::"SI Prok PF Link State"::Unmatched);
+        InsertOtherFacts(FactIndex, Enum::"SI Prok PF Link State"::Broken);
+
+        // The display buffer is always read in pre-order, never by fact ID
+        // globally (which would mix children across their parents).
         Rec.Reset();
+        Rec.SetCurrentKey("Entry No.");
+        Rec.Ascending(true);
         if Rec.FindFirst() then;
+    end;
+
+    local procedure BuildFactIndex(var FactIndex: Record "SI Prok Fact Tree Buffer" temporary)
+    var
+        Fact: Record "SI Prok Production Fact";
+        Request: Record "SI Concrete Prod Request";
+        Resolver: Codeunit "SI Prok PF Link Resolver";
+        ConcreteKey: Text[250];
+        ConcreteName: Text[150];
+        GroupNames: Dictionary of [Text, Text];
+        GroupName: Text;
+    begin
+        FactIndex.Reset();
+        FactIndex.DeleteAll();
+        if Fact.FindSet() then
+            repeat
+                FactIndex.Init();
+                FactIndex."Entry No." := Fact."Entry No.";
+                FactIndex."Fact Entry No." := Fact."Entry No.";
+                FactIndex."Production ID" := Fact."Production ID";
+                if Fact."Production Date/Time" <> 0DT then
+                    FactIndex."Production Date" := DT2Date(Fact."Production Date/Time");
+                FactIndex."Link State" := Resolver.Resolve(Fact, Request);
+                if FactIndex."Link State" = FactIndex."Link State"::Linked then
+                    FactIndex."Request Group Key" := BuildGroupKey(Request);
+                ResolveConcrete(Fact, ConcreteKey, ConcreteName);
+                FactIndex."Concrete Group Key" := ConcreteKey;
+                if not GroupNames.Get(ConcreteKey, GroupName) then begin
+                    GroupName := ConcreteName;
+                    GroupNames.Add(ConcreteKey, GroupName);
+                end;
+                FactIndex."Concrete Name" := CopyStr(GroupName, 1, MaxStrLen(FactIndex."Concrete Name"));
+                FactIndex.Insert();
+            until Fact.Next() = 0;
     end;
 
     local procedure IsSupplyGroup(Request: Record "SI Concrete Prod Request"): Boolean
@@ -214,75 +254,161 @@ page 57220 "SI Prok Fact Hierarchy"
             (Request."Source No." <> ''));
     end;
 
-    local procedure BuildGroupKey(Request: Record "SI Concrete Prod Request"): Text
+    local procedure BuildGroupKey(Request: Record "SI Concrete Prod Request"): Text[60]
     begin
         if IsSupplyGroup(Request) then
             exit('S|' + Request."Source No.");
         exit('P|' + Format(Request."Entry No."));
     end;
 
-    local procedure InsertRequestFacts(Request: Record "SI Concrete Prod Request"; var FactNo: Integer; var ActualQty: Decimal; var ActualKnown: Boolean; var IncludedCount: Integer)
+    local procedure InsertRequestFacts(var FactIndex: Record "SI Prok Fact Tree Buffer" temporary; GroupKey: Text[60]; var ActualQty: Decimal; var ActualKnown: Boolean; var FactCount: Integer)
     var
         Fact: Record "SI Prok Production Fact";
-        Resolver: Codeunit "SI Prok PF Link Resolver";
-        Qty: Decimal;
     begin
-        Fact.SetCurrentKey("Entry No.");
-        if Fact.FindSet() then
+        FactIndex.Reset();
+        FactIndex.SetCurrentKey("Request Group Key", "Production ID", "Fact Entry No.");
+        FactIndex.SetRange("Request Group Key", GroupKey);
+        FactIndex.Ascending(true);
+        if FactIndex.FindSet() then
             repeat
-                if Resolver.MatchesRequest(Fact, Request."Entry No.") then begin
-                    FactNo += 1;
-                    InsertFactWithParty(Fact, FactNo, Enum::"SI Prok PF Link State"::Linked);
-                    IncludedCount += 1;
-                    if TryReadProducedQuantity(Fact, Qty) then
-                        ActualQty += Qty
-                    else
-                        ActualKnown := false;
+                if Fact.Get(FactIndex."Fact Entry No.") then begin
+                    InsertFactNode(Fact, FactIndex."Concrete Name", 1, FactIndex."Link State");
+                    AccumulateFact(Fact, ActualQty, ActualKnown, FactCount);
                 end;
-            until Fact.Next() = 0;
+            until FactIndex.Next() = 0;
     end;
 
-    local procedure InsertOtherFacts(State: Enum "SI Prok PF Link State")
+    local procedure InsertOtherFacts(var FactIndex: Record "SI Prok Fact Tree Buffer" temporary; State: Enum "SI Prok PF Link State")
     var
         Fact: Record "SI Prok Production Fact";
-        Request: Record "SI Concrete Prod Request";
-        Resolver: Codeunit "SI Prok PF Link Resolver";
         RootEntryNo: Integer;
-        FactNo: Integer;
         ActualQty: Decimal;
         ActualKnown: Boolean;
-        IncludedCount: Integer;
-        HasRoot: Boolean;
-        Qty: Decimal;
+        FactCount: Integer;
     begin
+        FactIndex.Reset();
+        if State = State::WithoutOrder then
+            FactIndex.SetCurrentKey("Link State", "Production Date", "Concrete Name", "Concrete Group Key", "Production ID", "Fact Entry No.")
+        else
+            FactIndex.SetCurrentKey("Link State", "Production ID", "Fact Entry No.");
+        FactIndex.SetRange("Link State", State);
+        FactIndex.Ascending(true);
+        if not FactIndex.FindSet() then
+            exit;
+
+        InsertOtherRoot(State, RootEntryNo);
         ActualKnown := true;
-        Fact.SetCurrentKey("Entry No.");
-        if Fact.FindSet() then
+        if State = State::WithoutOrder then
+            InsertDatedFacts(FactIndex, ActualQty, ActualKnown, FactCount)
+        else
             repeat
-                if Resolver.Resolve(Fact, Request) = State then begin
-                    if not HasRoot then begin
-                        InsertOtherRoot(State, RootEntryNo);
-                        HasRoot := true;
-                    end;
-                    FactNo += 1;
-                    InsertFactWithParty(Fact, FactNo, State);
-                    IncludedCount += 1;
-                    if TryReadProducedQuantity(Fact, Qty) then
-                        ActualQty += Qty
-                    else
-                        ActualKnown := false;
+                if Fact.Get(FactIndex."Fact Entry No.") then begin
+                    InsertFactNode(Fact, FactIndex."Concrete Name", 1, State);
+                    AccumulateFact(Fact, ActualQty, ActualKnown, FactCount);
                 end;
-            until Fact.Next() = 0;
-        if HasRoot then
-            FinishRoot(RootEntryNo, FactNo, ActualQty, ActualKnown, IncludedCount, State = Enum::"SI Prok PF Link State"::WithoutOrder);
+            until FactIndex.Next() = 0;
+        FinishNode(RootEntryNo, ActualQty, ActualKnown, FactCount, true);
     end;
 
-    local procedure FinishRoot(RootEntryNo: Integer; FactCount: Integer; ActualQty: Decimal; ActualKnown: Boolean; IncludedCount: Integer; ConditionalPlan: Boolean)
+    local procedure InsertDatedFacts(var FactIndex: Record "SI Prok Fact Tree Buffer" temporary; var ActualQty: Decimal; var ActualKnown: Boolean; var FactCount: Integer)
+    var
+        Fact: Record "SI Prok Production Fact";
+        CurrentDate: Date;
+        CurrentConcreteKey: Text[250];
+        DateNodeNo: Integer;
+        ConcreteNodeNo: Integer;
+        DateQty: Decimal;
+        ConcreteQty: Decimal;
+        DateKnown: Boolean;
+        ConcreteKnown: Boolean;
+        DateCount: Integer;
+        ConcreteCount: Integer;
     begin
-        Rec.Get(RootEntryNo);
-        Rec."Has Facts" := IncludedCount > 0;
-        if ConditionalPlan then
-            Rec."Plan Display" := '—'; // No BC order; no invented order plan.
+        // Indexed by date, concrete name/identity, numeric Production ID and
+        // unique BC fact entry. Each group is contiguous in the buffer.
+        repeat
+            if Fact.Get(FactIndex."Fact Entry No.") then begin
+                if (DateNodeNo = 0) or (CurrentDate <> FactIndex."Production Date") then begin
+                    if ConcreteNodeNo <> 0 then
+                        FinishNode(ConcreteNodeNo, ConcreteQty, ConcreteKnown, ConcreteCount, true);
+                    if DateNodeNo <> 0 then
+                        FinishNode(DateNodeNo, DateQty, DateKnown, DateCount, true);
+                    CurrentDate := FactIndex."Production Date";
+                    InsertDateNode(CurrentDate, DateNodeNo);
+                    Clear(DateQty);
+                    DateKnown := true;
+                    Clear(DateCount);
+                    Clear(ConcreteNodeNo);
+                end;
+
+                if (ConcreteNodeNo = 0) or (CurrentConcreteKey <> FactIndex."Concrete Group Key") then begin
+                    if ConcreteNodeNo <> 0 then
+                        FinishNode(ConcreteNodeNo, ConcreteQty, ConcreteKnown, ConcreteCount, true);
+                    CurrentConcreteKey := FactIndex."Concrete Group Key";
+                    InsertConcreteNode(FactIndex."Concrete Name", ConcreteNodeNo);
+                    Clear(ConcreteQty);
+                    ConcreteKnown := true;
+                    Clear(ConcreteCount);
+                end;
+
+                InsertFactNode(Fact, FactIndex."Concrete Name", 3, FactIndex."Link State");
+                AccumulateFact(Fact, ConcreteQty, ConcreteKnown, ConcreteCount);
+                AccumulateFact(Fact, DateQty, DateKnown, DateCount);
+                AccumulateFact(Fact, ActualQty, ActualKnown, FactCount);
+            end;
+        until FactIndex.Next() = 0;
+        if ConcreteNodeNo <> 0 then
+            FinishNode(ConcreteNodeNo, ConcreteQty, ConcreteKnown, ConcreteCount, true);
+        if DateNodeNo <> 0 then
+            FinishNode(DateNodeNo, DateQty, DateKnown, DateCount, true);
+    end;
+
+    local procedure InsertDateNode(ProductionDate: Date; var NodeEntryNo: Integer)
+    begin
+        Rec.Init();
+        NextEntryNo += 1;
+        NodeEntryNo := NextEntryNo;
+        Rec."Entry No." := NodeEntryNo;
+        Rec."Node Type" := Rec."Node Type"::DateGroup;
+        Rec."Link State" := Enum::"SI Prok PF Link State"::WithoutOrder;
+        Rec.Indentation := 1;
+        if ProductionDate = 0D then
+            Rec."Display Name" := 'Дата не визначена'
+        else
+            Rec."Display Name" := Format(ProductionDate, 0, '<Day,2>.<Month,2>.<Year4>');
+        Rec.Insert();
+    end;
+
+    local procedure InsertConcreteNode(ConcreteName: Text[150]; var NodeEntryNo: Integer)
+    begin
+        Rec.Init();
+        NextEntryNo += 1;
+        NodeEntryNo := NextEntryNo;
+        Rec."Entry No." := NodeEntryNo;
+        Rec."Node Type" := Rec."Node Type"::ConcreteGroup;
+        Rec."Link State" := Enum::"SI Prok PF Link State"::WithoutOrder;
+        Rec.Indentation := 2;
+        Rec."Display Name" := ConcreteName;
+        Rec.Insert();
+    end;
+
+    local procedure AccumulateFact(Fact: Record "SI Prok Production Fact"; var ActualQty: Decimal; var ActualKnown: Boolean; var FactCount: Integer)
+    var
+        Qty: Decimal;
+    begin
+        FactCount += 1;
+        if TryReadProducedQuantity(Fact, Qty) then
+            ActualQty += Qty
+        else
+            ActualKnown := false;
+    end;
+
+    local procedure FinishNode(NodeEntryNo: Integer; ActualQty: Decimal; ActualKnown: Boolean; FactCount: Integer; NoOrderPlan: Boolean)
+    begin
+        Rec.Get(NodeEntryNo);
+        Rec."Has Facts" := FactCount > 0;
+        if NoOrderPlan then
+            Rec."Plan Display" := '—';
         if FactCount = 0 then
             Rec."Actual Display" := 'Фактів немає'
         else
@@ -293,6 +419,46 @@ page 57220 "SI Prok Fact Hierarchy"
             end else
                 Rec."Actual Display" := 'Невідомо';
         Rec.Modify();
+    end;
+
+    local procedure ResolveConcrete(Fact: Record "SI Prok Production Fact"; var GroupKey: Text[250]; var ConcreteName: Text[150])
+    var
+        Item: Record Item;
+        ItemVariant: Record "Item Variant";
+        Fallback: Text;
+    begin
+        Clear(GroupKey);
+        Clear(ConcreteName);
+        if Fact."Item No." <> '' then begin
+            // The BC item and variant identify the concrete product.
+            // Different products never merge merely because names match.
+            GroupKey := CopyStr(StrSubstNo('BC|%1|%2', Fact."Item No.", Fact."Variant Code"), 1, MaxStrLen(GroupKey));
+            if (Fact."Variant Code" <> '') and ItemVariant.Get(Fact."Item No.", Fact."Variant Code") and (ItemVariant.Description <> '') then
+                ConcreteName := CopyStr(ItemVariant.Description, 1, MaxStrLen(ConcreteName))
+            else begin
+                if Item.Get(Fact."Item No.") then
+                    ConcreteName := CopyStr(Item.Description, 1, MaxStrLen(ConcreteName));
+                if ConcreteName = '' then
+                    ConcreteName := Fact."Item No.";
+                if Fact."Variant Code" <> '' then
+                    ConcreteName := CopyStr(ConcreteName + ' · ' + Fact."Variant Code", 1, MaxStrLen(ConcreteName));
+            end;
+            exit;
+        end;
+
+        // Same fallback order as the existing period plan/fact report.
+        // Unmapped concrete names are kept separate from BC item identities.
+        Fallback := Fact."Formula Name";
+        if Fallback = '' then
+            Fallback := Fact."Formula ERP Code";
+        if Fallback = '' then
+            Fallback := Fact."Formula Code";
+        if Fallback = '' then
+            Fallback := Fact."Recipe No.";
+        if Fallback = '' then
+            Fallback := StrSubstNo('Невизначений бетон #%1', Fact."Entry No.");
+        ConcreteName := CopyStr(Fallback, 1, MaxStrLen(ConcreteName));
+        GroupKey := CopyStr('EXT|' + Fact."Connection Code" + '|' + UpperCase(Fallback), 1, MaxStrLen(GroupKey));
     end;
 
     local procedure InsertRoot(Request: Record "SI Concrete Prod Request"; var RootEntryNo: Integer)
@@ -311,6 +477,8 @@ page 57220 "SI Prok Fact Hierarchy"
         Rec."Source No." := Request."Source No.";
         Rec."Prod. Request Entry No." := Request."Entry No.";
         Rec."Item No." := Request."Item No.";
+        Rec."Variant Code" := Request."Variant Code";
+        Rec."Concrete Name" := Request.GetProductDescription();
         if Request."Proktek Order ID" <> 0 then
             Rec."Proktek Order No." := Format(Request."Proktek Order ID");
         PlanKnown := true;
@@ -326,8 +494,12 @@ page 57220 "SI Prok Fact Hierarchy"
                     else
                         PlanKnown := false;
                 until GroupRequest.Next() = 0;
-            if CountRequests > 1 then
+            if CountRequests > 1 then begin
                 Rec."Proktek Order No." := ''; // Group may contain different Proktek orders.
+                Clear(Rec."Concrete Name");
+                Clear(Rec."Item No.");
+                Clear(Rec."Variant Code");
+            end;
             if CountRequests > 1 then
                 Rec."Display Name" := CopyStr(StrSubstNo('Заявка %1 · %2 виробничі позиції', Request."Source No.", CountRequests), 1, 250)
             else
@@ -394,53 +566,29 @@ page 57220 "SI Prok Fact Hierarchy"
         exit(Fact."Order No.");
     end;
 
-    local procedure InsertFactWithParty(Fact: Record "SI Prok Production Fact"; FactNo: Integer; State: Enum "SI Prok PF Link State")
+    local procedure InsertFactNode(Fact: Record "SI Prok Production Fact"; ConcreteName: Text[150]; Level: Integer; State: Enum "SI Prok PF Link State")
     var
-        FactNodeNo: Integer;
         Qty: Decimal;
     begin
         Rec.Init();
         NextEntryNo += 1;
-        FactNodeNo := NextEntryNo;
-        Rec."Entry No." := FactNodeNo;
+        Rec."Entry No." := NextEntryNo;
         Rec."Node Type" := Rec."Node Type"::Fact;
         Rec."Link State" := State;
-        Rec.Indentation := 1;
+        Rec.Indentation := Level;
         Rec."Fact Entry No." := Fact."Entry No.";
         Rec."Prod. Request Entry No." := Fact."Prod. Request Entry No.";
+        Rec."Production ID" := Fact."Production ID";
         Rec."Production Date/Time" := Fact."Production Date/Time";
         Rec."Truck Plate" := CopyStr(Fact."Truck Plate", 1, MaxStrLen(Rec."Truck Plate"));
         Rec."Item No." := Fact."Item No.";
+        Rec."Variant Code" := Fact."Variant Code";
+        Rec."Concrete Name" := ConcreteName;
         Rec."Proktek Order No." := ResolveOrderDisplay(Fact, State);
-        Rec."Display Name" := CopyStr(StrSubstNo('Факт №%1 · Production ID %2', FactNo, Fact."Production ID"), 1, 250);
-        Rec."Quantity Known" := TryReadProducedQuantity(Fact, Qty);
-        if Rec."Quantity Known" then begin
-            Rec."Actual Quantity M3" := Qty;
-            Rec."Actual Display" := Format(Qty);
-        end else
-            Rec."Actual Display" := 'Невідомо';
-        if Fact."Planned Quantity M3" > 0 then begin
-            Rec."Planned Quantity M3" := Fact."Planned Quantity M3";
-            Rec."Plan Display" := Format(Fact."Planned Quantity M3");
-        end else
-            Rec."Plan Display" := '—';
-        Rec.Insert();
-
-        // Current canonical model: one Proktek production UUID = one concrete party.
-        // This remains a party even if only one physical mixing cycle was required.
-        Rec.Init();
-        NextEntryNo += 1;
-        Rec."Entry No." := NextEntryNo;
-        Rec."Node Type" := Rec."Node Type"::Party;
-        Rec."Link State" := State;
-        Rec.Indentation := 2;
-        Rec."Fact Entry No." := Fact."Entry No.";
-        Rec."Prod. Request Entry No." := Fact."Prod. Request Entry No.";
-        Rec."Production Date/Time" := Fact."Production Date/Time";
-        Rec."Truck Plate" := CopyStr(Fact."Truck Plate", 1, MaxStrLen(Rec."Truck Plate"));
-        Rec."Item No." := Fact."Item No.";
-        Rec."Proktek Order No." := ResolveOrderDisplay(Fact, State);
-        Rec."Display Name" := CopyStr(StrSubstNo('Партія №1 · %1 · Production ID %2', Fact."Truck Plate", Fact."Production ID"), 1, 250);
+        if Fact."Production ID" <> 0 then
+            Rec."Display Name" := CopyStr(StrSubstNo('• Факт №%1', Format(Fact."Production ID", 0, 9)), 1, MaxStrLen(Rec."Display Name"))
+        else
+            Rec."Display Name" := CopyStr(StrSubstNo('• Факт BC №%1', Fact."Entry No."), 1, MaxStrLen(Rec."Display Name"));
         Rec."Quantity Known" := TryReadProducedQuantity(Fact, Qty);
         if Rec."Quantity Known" then begin
             Rec."Actual Quantity M3" := Qty;
@@ -479,13 +627,14 @@ page 57220 "SI Prok Fact Hierarchy"
                         if ProdRequest.Get(Rec."Prod. Request Entry No.") then
                             Page.Run(Page::"SI Concrete Prod Req Card", ProdRequest);
                 end;
-            Rec."Node Type"::Fact, Rec."Node Type"::Party:
+            Rec."Node Type"::Fact:
                 if Fact.Get(Rec."Fact Entry No.") then
                     Page.Run(Page::"SI Prok Production Fact Card", Fact);
         end;
     end;
 
     var
+        IsGroupNode: Boolean;
         CanExport: Boolean;
         CanChooseRecipient: Boolean;
         NextEntryNo: Integer;

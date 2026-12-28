@@ -29,6 +29,13 @@ pageextension 57284 "SI Prok EDS Role Center Ext"
                     Caption = 'Архів конфігурацій матеріалів';
                     RunObject = page "SI Prok Material Config Arch.";
                 }
+
+                action(ProktekFactHierarchy)
+                {
+                    ApplicationArea = All;
+                    Caption = 'Факти по заявках (дерево)';
+                    RunObject = page "SI Prok Fact Hierarchy";
+                }
             }
         }
     }
