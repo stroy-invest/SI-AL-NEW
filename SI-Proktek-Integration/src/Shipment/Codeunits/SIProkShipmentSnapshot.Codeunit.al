@@ -12,6 +12,7 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         EmployeeNo: Code[20];
         AsOfDate: Date;
         SiteReady: Boolean;
+        ManualExternal: Boolean;
         SiteIssue: Text;
         AddressIssue: Text;
         AddressText: Text[250];
@@ -33,11 +34,12 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         // The outbound Proktek Order uses the Supply Decision Line's site.
         // Reuse that exact authority here; allocation is an integrity check,
         // not an alternative source of the delivery site.
-        if (Shipment."Prod. Request Entry No." = 0) and
+        ManualExternal := IsManualExternalShipment(Shipment);
+        if ((Shipment."Prod. Request Entry No." = 0) or ManualExternal) and
            (Shipment."Recipient Type" = Shipment."Recipient Type"::None) then
             if Fact.Get(Shipment."Production Fact Entry No.") then
                 RecipientResolver.ApplyToShipment(Fact, Shipment);
-        if (Shipment."Prod. Request Entry No." = 0) and
+        if ((Shipment."Prod. Request Entry No." = 0) or ManualExternal) and
            (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then
             SiteReady := true
         else
@@ -105,10 +107,26 @@ codeunit 57197 "SI Prok Shipment Snapshot"
         AddressText: Text[250];
         Fact: Record "SI Prok Production Fact";
         Resolver: Codeunit "SI Prok Recipient Resolver";
+        Request: Record "SI Concrete Prod Request";
     begin
         Shipment.Get(ShipmentEntryNo);
         if Shipment.Status <> Shipment.Status::Open then
             Error('Оновлювати реквізити можна лише у відкритому документі.');
+        if IsManualExternalShipment(Shipment) then begin
+            Request.Get(Shipment."Prod. Request Entry No.");
+            Fact.Get(Shipment."Production Fact Entry No.");
+            // Exact link required for explicit refresh; no inferred project.
+            if (Fact."Prod. Request Entry No." <> Request."Entry No.") or
+               (Fact."Production UUID" <> Shipment."Production UUID") or
+               (Fact."Order UUID" <> Request."Proktek Order UUID") then
+                Error('Зв’язок документа відвантаження з виробничою заявкою не підтверджено.');
+            Resolver.SnapshotManualRecipient(Request, Fact);
+            Fact.Modify(true);
+            Resolver.ApplyToShipment(Fact, Shipment);
+            InitializeOpen(Shipment, true);
+            Shipment.Modify(true);
+            exit;
+        end;
         if (Shipment."Prod. Request Entry No." = 0) and
            (Shipment."Recipient Type" <> Shipment."Recipient Type"::None) then begin
             Fact.Get(Shipment."Production Fact Entry No.");
@@ -170,6 +188,17 @@ codeunit 57197 "SI Prok Shipment Snapshot"
     // A shipment may have an incomplete allocation link, but the exact
     // decision line used to create its Proktek Order is still authoritative.
     // Reject contradictory identities rather than selecting a default site.
+    procedure IsManualExternalShipment(Shipment: Record "SI Prok Shipment"): Boolean
+    var
+        Request: Record "SI Concrete Prod Request";
+    begin
+        if Shipment."Prod. Request Entry No." = 0 then
+            exit(false);
+        if not Request.Get(Shipment."Prod. Request Entry No.") then
+            exit(false);
+        exit(Request.IsManualExternal());
+    end;
+
     procedure TryResolveShipmentSite(Shipment: Record "SI Prok Shipment"; var Site: Record "SI Construction Site"; var Reason: Text): Boolean
     var
         Fact: Record "SI Prok Production Fact";

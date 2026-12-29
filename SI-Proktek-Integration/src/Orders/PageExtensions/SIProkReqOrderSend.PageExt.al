@@ -8,7 +8,7 @@ pageextension 57030 "SI Prok Req Order Send" extends "SI Concrete Prod Req Card"
             action(SendProktekOrder)
             {
                 ApplicationArea = All;
-                Caption = 'Proktek: створити Order';
+                Caption = 'Proktek: створити / звірити Order';
                 Image = SendTo;
                 Enabled = CanSendMES;
                 ToolTip = 'Створює реальний Order у Proktek з поточної виробничої заявки.';
@@ -28,7 +28,8 @@ pageextension 57030 "SI Prok Req Order Send" extends "SI Concrete Prod Req Card"
     var
         RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
     begin
-        CanSendMES := RequestMgt.CanMESExport(Rec);
+        CanSendMES := RequestMgt.CanMESExport(Rec) or
+            (Rec.IsManualExternal() and (Rec."MES Sync Status" = Rec."MES Sync Status"::"Pending Reconciliation"));
     end;
 
     var

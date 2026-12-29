@@ -89,6 +89,10 @@ codeunit 57068 "SI Prok Order Projector"
         SiteIdentity: Codeunit "SI Prok Site Identity";
         Site: Record "SI Construction Site";
     begin
+        if ProdRequest.IsManualExternal() then begin
+            BuildExternalSiteJson(Connection, ProdRequest, SiteJson);
+            exit;
+        end;
         ProdRequest.TestField("Project No.");
         SiteIdentity.ResolveForOrder(ProdRequest, Site);
         Project.Get(ProdRequest."Project No.");
@@ -109,6 +113,32 @@ codeunit 57068 "SI Prok Order Projector"
         SiteJson.Add('aktif', true);
         SiteJson.Add('ad', SiteIdentity.ExternalName(Site));
         SiteJson.Add('santiye_kod', SiteIdentity.ExternalCode(Site));
+        SiteJson.Add('musteri_kod', CustomerMapping."Proktek Internal Code");
+        SiteJson.Add('musteri_uuid', Format(CustomerMapping."Proktek UUID", 0, 4));
+    end;
+
+    local procedure BuildExternalSiteJson(Connection: Record "SI Prok Connection"; ProdRequest: Record "SI Concrete Prod Request"; var SiteJson: JsonObject)
+    var
+        Customer: Record Customer;
+        CustomerMapping: Record "SI Prok Entity Mapping";
+        SiteMapping: Record "SI Prok Entity Mapping";
+        MasterData: Codeunit "SI Prok Master Data Mgt.";
+        SiteSystemId: Guid;
+        SiteCode: Text;
+        SiteName: Text;
+        AddressText: Text;
+    begin
+        Customer.Get(ProdRequest."Customer No.");
+        MasterData.ResolveExternalSite(ProdRequest, SiteSystemId, SiteCode, SiteName, AddressText);
+        CustomerMapping.Get(Connection.Code, CustomerMapping."Entity Type"::Customer, Customer.SystemId);
+        SiteMapping.Get(Connection.Code, SiteMapping."Entity Type"::Site, SiteSystemId);
+        SiteMapping.TestField("Proktek Internal Code");
+        SiteMapping.TestField("Proktek UUID");
+        SiteJson.Add('kod', SiteMapping."Proktek Internal Code");
+        SiteJson.Add('uuid', Format(SiteMapping."Proktek UUID", 0, 4));
+        SiteJson.Add('aktif', true);
+        SiteJson.Add('ad', SiteName);
+        SiteJson.Add('santiye_kod', SiteCode);
         SiteJson.Add('musteri_kod', CustomerMapping."Proktek Internal Code");
         SiteJson.Add('musteri_uuid', Format(CustomerMapping."Proktek UUID", 0, 4));
     end;
@@ -165,7 +195,8 @@ codeunit 57068 "SI Prok Order Projector"
     local procedure ValidateRequest(ProdRequest: Record "SI Concrete Prod Request")
     begin
         ProdRequest.TestField("Customer No.");
-        ProdRequest.TestField("Project No.");
+        if not ProdRequest.IsManualExternal() then
+            ProdRequest.TestField("Project No.");
         ProdRequest.TestField("Item No.");
         ProdRequest.TestField(Quantity);
         ProdRequest.TestField("Unit of Measure Code");

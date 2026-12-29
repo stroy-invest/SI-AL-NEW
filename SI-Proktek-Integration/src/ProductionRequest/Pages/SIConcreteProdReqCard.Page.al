@@ -301,6 +301,19 @@ page 57023 "SI Concrete Prod Req Card"
     {
         area(Processing)
         {
+            action(OpenCompactExternalRequest)
+            {
+                ApplicationArea = All;
+                Caption = 'Відкрити коротку заявку';
+                Image = View;
+                Enabled = IsManualExternal;
+                trigger OnAction()
+                begin
+                    CurrPage.SaveRecord();
+                    Commit();
+                    Page.Run(Page::"SI Prok External Prod Req Card", Rec);
+                end;
+            }
             action(EnsureProductionPlan)
             {
                 ApplicationArea = All;
@@ -551,7 +564,8 @@ page 57023 "SI Concrete Prod Req Card"
     begin
         CanEditRequest := RequestMgt.CanEdit(Rec);
         CanPrepareLocal := RequestMgt.CanPrepareLocal(Rec);
-        CanPrepareBCOrder := CanPrepareLocal and (Rec."Proktek Order ID" > 0);
+        IsManualExternal := Rec.IsManualExternal();
+        CanPrepareBCOrder := CanPrepareLocal and ((Rec."Proktek Order ID" > 0) or IsManualExternal);
         ShowSupplyContext := Rec."Source Type" = Rec."Source Type"::"Supply Request";
         ShowCustomer := Rec."Source Type" = Rec."Source Type"::"External Sale";
         ShowLocation := Rec."Source Type" = Rec."Source Type"::"Internal Project";
@@ -683,6 +697,7 @@ page 57023 "SI Concrete Prod Req Card"
         ShowSourceDocument: Boolean;
         ShowSupplyContext: Boolean;
         HasSnapshot: Boolean;
+        IsManualExternal: Boolean;
         CanEditRequest: Boolean;
         CanPrepareLocal: Boolean;
         CanPrepareBCOrder: Boolean;

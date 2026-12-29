@@ -15,6 +15,10 @@ codeunit 57196 "SI Prok Allocation Binder"
             Shipment."Allocation Binding Status" := 'REQUEST_NOT_FOUND';
             exit;
         end;
+        if ProdRequest.IsManualExternal() then begin
+            Shipment."Allocation Binding Status" := 'NOT_APPLICABLE';
+            exit;
+        end;
         if (ProdRequest."Supply Decision No." = '') or
            (ProdRequest."Supply Decision Line No." = 0) or
            (ProdRequest."Supply Allocation Line No." = 0) then begin

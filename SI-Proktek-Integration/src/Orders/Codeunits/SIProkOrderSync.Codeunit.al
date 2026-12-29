@@ -4,7 +4,16 @@ codeunit 57069 "SI Prok Order Sync"
     var
         Connection: Record "SI Prok Connection";
         ConnectionMgt: Codeunit "SI Prok Connection Mgt.";
+        MasterData: Codeunit "SI Prok Master Data Mgt.";
+        Readiness: Codeunit "SI Prok Prod Readiness";
     begin
+        ProdRequest.Get(ProdRequest."Entry No.");
+        if ProdRequest.IsManualExternal() and
+           (ProdRequest."MES Sync Status" = ProdRequest."MES Sync Status"::"Pending Reconciliation") then begin
+            if not ReconcilePendingOrder(ProdRequest) then
+                Message('Order ще не знайдено у Proktek. Збережений UUID буде використано для наступної звірки.');
+            exit;
+        end;
         ValidateNotAlreadySent(ProdRequest);
         ConnectionMgt.GetActive(Connection);
 
@@ -16,6 +25,13 @@ codeunit 57069 "SI Prok Order Sync"
             then
                 exit;
 
+        if ProdRequest.IsManualExternal() then begin
+            // The local plan/order must exist even if any remote call fails.
+            EnsureLocalProductionDocuments(ProdRequest);
+            Commit();
+            Readiness.ValidateRecipeForConnection(Connection, ProdRequest."Recipe No.", ProdRequest."Recipe Revision No.");
+            MasterData.EnsureExternalRecipient(Connection, ProdRequest);
+        end;
         ExecuteSaveOrder(Connection, ProdRequest);
     end;
 

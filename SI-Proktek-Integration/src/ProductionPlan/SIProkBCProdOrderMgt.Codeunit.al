@@ -10,7 +10,6 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
         ProdOrder: Record "Production Order";
         ProdOrderLine: Record "Prod. Order Line";
         Component: Record "Prod. Order Component";
-        Item: Record Item;
         ExistingOrder: Record "Production Order";
         ExistingLine: Record "Prod. Order Line";
         MaterialLocation: Record Location;
@@ -22,7 +21,7 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
     begin
         ProdRequest.TestField("Entry No.");
         ProdRequest.Get(ProdRequest."Entry No.");
-        if ProdRequest."Proktek Order ID" = 0 then
+        if (ProdRequest."Proktek Order ID" = 0) and not ProdRequest.IsManualExternal() then
             Error('BC Production Order можна створити лише після підтвердження Order у Proktek. Заявка %1.', ProdRequest."Entry No.");
         if not Plan.Get(ProdRequest."Entry No.") then
             Error('Немає нормативного Production Plan для заявки %1.', ProdRequest."Entry No.");
@@ -47,8 +46,6 @@ codeunit 57102 "SI Prok BC Prod Order Mgt."
         Plan.TestField("Production BOM Version Code");
         if Plan."Planned Quantity" <= 0 then
             Error('Некоректна кількість нормативного плану заявки %1.', ProdRequest."Entry No.");
-        Item.Get(Plan."Item No.");
-        Item.TestField("Replenishment System", Item."Replenishment System"::"Prod. Order");
         ProdRequest.TestField("Required Date/Time");
         LocationSemantics.AssertFinishedGoods(ProdRequest."Source Location Code");
         LocationSemantics.ResolveMaterialWarehouse(MaterialLocation);

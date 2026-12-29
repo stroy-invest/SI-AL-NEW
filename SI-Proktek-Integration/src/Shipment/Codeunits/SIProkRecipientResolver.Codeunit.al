@@ -190,11 +190,63 @@ codeunit 57261 "SI Prok Recipient Resolver"
         TempContact.Insert(false);
     end;
 
-    procedure ApplyToShipment(Fact: Record "SI Prok Production Fact"; var Shipment: Record "SI Prok Shipment")
+    // A manual request is already the authoritative recipient selection.
+    // Snapshot its Customer/Ship-to/contact without the mandatory-address or
+    // mandatory-contact rules used by the separate no-order selection dialog.
+    procedure SnapshotManualRecipient(Request: Record "SI Concrete Prod Request"; var Fact: Record "SI Prok Production Fact")
+    var
+        Customer: Record Customer;
+        ShipTo: Record "Ship-to Address";
+        Contact: Record Contact;
+        Snapshot: Codeunit "SI Prok Shipment Snapshot";
     begin
-        if (Fact."Prod. Request Entry No." <> 0) or (Shipment."Prod. Request Entry No." <> 0) or
-           (Fact."Recipient Type" = Fact."Recipient Type"::None) then
+        Fact."Recipient Type" := Fact."Recipient Type"::ExternalCustomer;
+        Clear(Fact."Recipient Project No.");
+        Clear(Fact."Recipient Site Code");
+        Clear(Fact."Recipient Employee No.");
+        Fact."Recipient Customer No." := Request."Customer No.";
+        Fact."Recipient Ship-to Code" := Request."Ship-to Code";
+        Fact."Recipient Contact No." := Request."Recipient Contact No.";
+        Fact."Recipient Name" := Request."Customer No.";
+        Clear(Fact."Recipient Site Name");
+        Clear(Fact."Recipient Address");
+        Clear(Fact."Recipient Received By");
+        if Customer.Get(Request."Customer No.") then begin
+            Fact."Recipient Name" := Customer.Name;
+            if Request."Ship-to Code" = '' then begin
+                Fact."Recipient Site Name" := Customer.Name;
+                Fact."Recipient Address" := Snapshot.MakeAddress(Customer.City, Customer.Address, Customer."Address 2");
+            end;
+        end;
+        if Request."Ship-to Code" <> '' then
+            if ShipTo.Get(Request."Customer No.", Request."Ship-to Code") then begin
+                Fact."Recipient Site Name" := ShipTo.Name;
+                Fact."Recipient Address" := Snapshot.MakeAddress(ShipTo.City, ShipTo.Address, ShipTo."Address 2");
+            end;
+        if Fact."Recipient Site Name" = '' then
+            Fact."Recipient Site Name" := Fact."Recipient Name";
+        if Contact.Get(Request."Recipient Contact No.") then
+            Fact."Recipient Received By" := Contact.Name;
+    end;
+
+    procedure ApplyToShipment(Fact: Record "SI Prok Production Fact"; var Shipment: Record "SI Prok Shipment")
+    var
+        Request: Record "SI Concrete Prod Request";
+    begin
+        if Fact."Recipient Type" = Fact."Recipient Type"::None then
             exit;
+        if (Fact."Prod. Request Entry No." <> 0) or (Shipment."Prod. Request Entry No." <> 0) then begin
+            // Only this new scenario may copy a linked request's recipient.
+            // Keep existing unlinked/internal routes unchanged.
+            if (Fact."Prod. Request Entry No." <> Shipment."Prod. Request Entry No.") or
+               not Request.Get(Fact."Prod. Request Entry No.") then
+                exit;
+            if not Request.IsManualExternal() or
+               (Fact."Order UUID" <> Request."Proktek Order UUID") or
+               (Fact."Recipient Type" <> Fact."Recipient Type"::ExternalCustomer) or
+               (Fact."Recipient Customer No." <> Request."Customer No.") then
+                exit;
+        end;
         Shipment.TestField(Status, Shipment.Status::Open);
         Shipment.TestField("Closed At", 0DT);
         Shipment.TestField("Production UUID", Fact."Production UUID");

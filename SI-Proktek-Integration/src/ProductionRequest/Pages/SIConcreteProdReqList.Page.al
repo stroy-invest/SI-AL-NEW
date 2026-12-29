@@ -16,7 +16,15 @@ page 57024 "SI Concrete Prod Req List"
         {
             repeater(Requests)
             {
-                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+                field("Entry No."; Rec."Entry No.")
+                {
+                    ApplicationArea = All;
+                    DrillDown = true;
+                    trigger OnDrillDown()
+                    begin
+                        OpenRequest(Rec);
+                    end;
+                }
                 field("Lifecycle Status"; Rec."Lifecycle Status") { ApplicationArea = All; }
                 field("MES Sync Status"; Rec."MES Sync Status") { ApplicationArea = All; }
                 field("Creation Mode"; Rec."Creation Mode") { ApplicationArea = All; }
@@ -37,4 +45,48 @@ page 57024 "SI Concrete Prod Req List"
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(OpenSelectedRequest)
+            {
+                ApplicationArea = All;
+                Caption = 'Відкрити заявку';
+                Image = View;
+                trigger OnAction()
+                begin
+                    OpenRequest(Rec);
+                end;
+            }
+            action(NewExternalRequest)
+            {
+                ApplicationArea = All;
+                Caption = 'Нова заявка для зовнішнього клієнта';
+                Image = NewDocument;
+                trigger OnAction()
+                var
+                    Request: Record "SI Concrete Prod Request";
+                    RequestMgt: Codeunit "SI Concrete Prod Req Mgt.";
+                begin
+                    RequestMgt.CreateManualExternal(Request);
+                    Commit();
+                    Page.Run(Page::"SI Prok External Prod Req Card", Request);
+                end;
+            }
+        }
+        area(Promoted)
+        {
+            actionref(NewExternalRequestPromoted; NewExternalRequest) { }
+            actionref(OpenSelectedRequestPromoted; OpenSelectedRequest) { }
+        }
+    }
+    local procedure OpenRequest(Request: Record "SI Concrete Prod Request")
+    begin
+        if Request.IsManualExternal() then
+            Page.Run(Page::"SI Prok External Prod Req Card", Request)
+        else
+            Page.Run(Page::"SI Concrete Prod Req Card", Request);
+    end;
 }

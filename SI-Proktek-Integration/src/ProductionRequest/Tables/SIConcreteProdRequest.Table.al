@@ -29,7 +29,22 @@ table 57022 "SI Concrete Prod Request"
         field(50; "Customer No."; Code[20])
         {
             Caption = 'Клієнт';
-            TableRelation = Customer."No.";
+            TableRelation = if ("Recipient Type" = const(ExternalCustomer)) Customer."No." where("SI Customer Type" = const(External)) else Customer."No.";
+
+            trigger OnValidate()
+            var
+                CustomerRec: Record Customer;
+            begin
+                if not IsManualExternal() then
+                    exit;
+                if "Customer No." <> xRec."Customer No." then begin
+                    Clear("Ship-to Code");
+                    Clear("Recipient Contact No.");
+                    Clear("Shipment Method Code");
+                    if CustomerRec.Get("Customer No.") then
+                        "Shipment Method Code" := CustomerRec."Shipment Method Code";
+                end;
+            end;
         }
         field(60; "Item No."; Code[20])
         {
@@ -45,6 +60,11 @@ table 57022 "SI Concrete Prod Request"
                     Clear("Formula Code");
                     Clear("Formula Description");
                     "Recipe Type" := "Recipe Type"::"Not Selected";
+                    if IsManualExternal() then begin
+                        Clear("Recipe No.");
+                        Clear("Recipe Revision No.");
+                        Status := Status::New;
+                    end;
                 end;
 
                 SetDefaultUoM();
@@ -67,6 +87,11 @@ table 57022 "SI Concrete Prod Request"
                     Clear("Formula Code");
                     Clear("Formula Description");
                     "Recipe Type" := "Recipe Type"::"Not Selected";
+                    if IsManualExternal() then begin
+                        Clear("Recipe No.");
+                        Clear("Recipe Revision No.");
+                        Status := Status::New;
+                    end;
                 end;
             end;
         }
@@ -207,19 +232,16 @@ table 57022 "SI Concrete Prod Request"
         {
             Caption = 'Код адреси доставки';
             TableRelation = "Ship-to Address".Code where("Customer No." = field("Customer No."));
-            Editable = false;
         }
         field(340; "Recipient Contact No."; Code[20])
         {
             Caption = 'Контактна особа отримувача';
             TableRelation = Contact."No." where(Type = const(Person));
-            Editable = false;
         }
         field(350; "Shipment Method Code"; Code[10])
         {
             Caption = 'Спосіб відвантаження';
             TableRelation = "Shipment Method".Code;
-            Editable = false;
         }
         field(360; "Source System ID"; Guid)
         {
@@ -284,6 +306,14 @@ table 57022 "SI Concrete Prod Request"
         if "Created By" = '' then
             "Created By" := CopyStr(UserId(), 1, MaxStrLen("Created By"));
         SetDefaultUoM();
+    end;
+
+    // Minimal manually-created external production request; no Sales/Supply document.
+    procedure IsManualExternal(): Boolean
+    begin
+        exit(("Source Type" = "Source Type"::Manual) and
+            ("Recipient Type" = "Recipient Type"::ExternalCustomer) and
+            ("Creation Mode" = "Creation Mode"::Planned));
     end;
 
     procedure GetProductDescription(): Text[150]

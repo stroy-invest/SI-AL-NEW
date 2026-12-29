@@ -131,7 +131,8 @@ codeunit 57195 "SI Prok Shipment Hier Mgt"
         if RequestFilter <> '' then begin
             SourceNo := Shipment."Source Order No.";
             if (Shipment."Prod. Request Entry No." <> 0) and Req.Get(Shipment."Prod. Request Entry No.") then
-                SourceNo := Req."Source No.";
+                if not Req.IsManualExternal() then
+                    SourceNo := Req."Source No.";
             if StrPos(UpperCase(SourceNo), UpperCase(RequestFilter)) = 0 then
                 exit(false);
         end;

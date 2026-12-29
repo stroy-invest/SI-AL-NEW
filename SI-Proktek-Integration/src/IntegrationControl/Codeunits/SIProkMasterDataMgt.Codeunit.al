@@ -66,6 +66,71 @@ codeunit 57200 "SI Prok Master Data Mgt."
         exit(Upsert(Connection, Mapping."Entity Type"::Site, Site.SystemId, Site."Site Code", SiteIdentity.ExternalCode(Site), CustomerMapping."Proktek UUID", Desired, Synchronize, Active, not Synchronize, Mapping));
     end;
 
+    procedure EnsureExternalRecipient(var Connection: Record "SI Prok Connection"; Request: Record "SI Concrete Prod Request")
+    var
+        Customer: Record Customer;
+        CustomerMapping: Record "SI Prok Entity Mapping";
+        SiteMapping: Record "SI Prok Entity Mapping";
+        Desired: JsonObject;
+        SiteSystemId: Guid;
+        SiteCode: Text;
+        SiteName: Text;
+        AddressText: Text;
+        IgnoredResult: Text;
+    begin
+        Customer.Get(Request."Customer No.");
+        Customer.TestField("SI Customer Type", Customer."SI Customer Type"::External);
+        Desired.Add('musteri_kod', Customer."No.");
+        Desired.Add('ad', Customer.Name);
+        Desired.Add('aktif', true);
+        AddressText := ComposeAddress(Customer.Address, Customer."Address 2", Customer.City, Customer.County, Customer."Post Code", Customer."Country/Region Code");
+        if AddressText <> '' then
+            Desired.Add('adres', AddressText);
+        // Ensure semantics: adopt an existing exact remote identity, create if absent.
+        // Keep remote editable master data unchanged on ordinary Order creation.
+        IgnoredResult := Upsert(Connection, CustomerMapping."Entity Type"::Customer,
+            Customer.SystemId, Customer."No.", Customer."No.", EmptyGuid(), Desired, false, true, true, CustomerMapping);
+
+        ResolveExternalSite(Request, SiteSystemId, SiteCode, SiteName, AddressText);
+        Clear(Desired);
+        Desired.Add('santiye_kod', SiteCode);
+        Desired.Add('ad', SiteName);
+        Desired.Add('aktif', true);
+        Desired.Add('musteri_kod', CustomerMapping."Proktek Internal Code");
+        Desired.Add('musteri_uuid', Format(CustomerMapping."Proktek UUID", 0, 4));
+        if AddressText <> '' then
+            Desired.Add('adres', AddressText);
+        IgnoredResult := Upsert(Connection, SiteMapping."Entity Type"::Site,
+            SiteSystemId, Customer."No.", SiteCode, CustomerMapping."Proktek UUID", Desired, false, true, true, SiteMapping);
+    end;
+
+    // A selected Ship-to is the Site identity. For delivery to the customer's
+    // main address, use a deterministic default Site scoped to the Customer.
+    // No extra Job/Ship-to record is created in BC; an empty address is allowed.
+    procedure ResolveExternalSite(Request: Record "SI Concrete Prod Request"; var SiteSystemId: Guid; var SiteCode: Text; var SiteName: Text; var AddressText: Text)
+    var
+        Customer: Record Customer;
+        ShipTo: Record "Ship-to Address";
+    begin
+        Customer.Get(Request."Customer No.");
+        SiteSystemId := Customer.SystemId;
+        SiteCode := Customer."No.";
+        SiteName := Customer.Name;
+        if SiteName = '' then
+            SiteName := Customer."No.";
+        AddressText := ComposeAddress(Customer.Address, Customer."Address 2", Customer.City, Customer.County, Customer."Post Code", Customer."Country/Region Code");
+        if Request."Ship-to Code" = '' then
+            exit;
+        ShipTo.Get(Customer."No.", Request."Ship-to Code");
+        SiteSystemId := ShipTo.SystemId;
+        SiteCode := Customer."No." + '-' + ShipTo.Code;
+        if ShipTo.Name <> '' then
+            SiteName := ShipTo.Name;
+        // Do not borrow another delivery site's address. An explicitly chosen
+        // Ship-to remains authoritative, even if its address has not been filled.
+        AddressText := ComposeAddress(ShipTo.Address, ShipTo."Address 2", ShipTo.City, ShipTo.County, ShipTo."Post Code", ShipTo."Country/Region Code");
+    end;
+
     procedure ReadProjectCustomer(var Connection: Record "SI Prok Connection"; Project: Record Job)
     var
         Customer: Record Customer;

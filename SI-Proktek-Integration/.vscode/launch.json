@@ -11,14 +11,14 @@
             "tenant": "6ab21447-f0e1-4d77-a3d8-d18115c14e96",
 
             "startupObjectType": "Page",
-            "startupObjectId": 9022,
+            "startupObjectId": 57024,
             "schemaUpdateMode": "Synchronize",
 			"dependencyPublishingOption": "Ignore",
 
             "breakOnError": "All",
             "breakOnRecordWrite": "None",
 
-            "launchBrowser": false,
+            "launchBrowser": true,
 
             "enableSqlInformationDebugger": true,
             "enableLongRunningSqlStatements": true,

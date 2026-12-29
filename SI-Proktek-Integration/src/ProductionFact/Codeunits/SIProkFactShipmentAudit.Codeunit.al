@@ -53,7 +53,7 @@ codeunit 57234 "SI Prok Fact Shipment Audit"
                             AppendExample(Examples, Fact."Entry No.", 'Не збігаються джерело, заявка, профіль або кількість Shipment');
                             ClosedHasIssue := true;
                         end;
-                        if Shipment."Prod. Request Entry No." <> 0 then begin
+                        if (Shipment."Prod. Request Entry No." <> 0) and not Snapshot.IsManualExternalShipment(Shipment) then begin
                             if not Snapshot.TryResolveShipmentSite(Shipment, Site, Reason) then begin
                                 SiteIssues += 1;
                                 AppendExample(Examples, Fact."Entry No.", Reason);

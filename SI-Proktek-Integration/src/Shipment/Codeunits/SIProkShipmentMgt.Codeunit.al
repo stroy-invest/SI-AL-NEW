@@ -62,6 +62,8 @@ codeunit 57145 "SI Prok Shipment Mgt."
         Shipment."Recipe Name" := Fact."Formula Name";
         if Request.Get(Fact."Prod. Request Entry No.") then begin
             Shipment."Source Order No." := Request."Source No.";
+            if Request.IsManualExternal() then
+                Shipment."Source Order No." := CopyStr(StrSubstNo('CPR-%1', Request."Entry No."), 1, MaxStrLen(Shipment."Source Order No."));
             if Request."Formula Description" <> '' then
                 Shipment."Recipe Name" := CopyStr(Request."Formula Description", 1, MaxStrLen(Shipment."Recipe Name"));
         end;

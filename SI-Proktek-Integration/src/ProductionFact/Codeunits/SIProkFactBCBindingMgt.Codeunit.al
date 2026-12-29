@@ -7,6 +7,7 @@ codeunit 57106 "SI Prok Fact BC Binding Mgt."
         Plan: Record "SI Prok Production Plan";
         Order: Record "Production Order";
         StatusSync: Codeunit "SI Prok Prod Order Status Sync";
+        RecipientResolver: Codeunit "SI Prok Recipient Resolver";
         ProdLine: Record "Prod. Order Line";
         OtherLine: Record "Prod. Order Line";
         OtherFact: Record "SI Prok Production Fact";
@@ -28,7 +29,17 @@ codeunit 57106 "SI Prok Fact BC Binding Mgt."
             Block(Fact, 'Proktek Order UUID факту не відповідає виробничій заявці.');
             exit;
         end;
-        if (Fact."Order ID" <> 0) and (Req."Proktek Order ID" <> 0) and
+        if Req.IsManualExternal() then begin
+            if (Fact."Recipient Type" <> Fact."Recipient Type"::ExternalCustomer) or
+               (Fact."Recipient Customer No." <> Req."Customer No.") or
+               (Fact."Recipient Ship-to Code" <> Req."Ship-to Code") or
+               (Fact."Recipient Contact No." <> Req."Recipient Contact No.") then
+                RecipientResolver.SnapshotManualRecipient(Req, Fact);
+        end;
+        // UUID is authoritative for the new manual route. Preserve the
+        // historical numeric-ID diagnostic for other scenarios until TC-08.
+        if not Req.IsManualExternal() and
+           (Fact."Order ID" <> 0) and (Req."Proktek Order ID" <> 0) and
            (Fact."Order ID" <> Req."Proktek Order ID") then begin
             Block(Fact, 'Proktek Order ID факту не відповідає виробничій заявці.');
             exit;

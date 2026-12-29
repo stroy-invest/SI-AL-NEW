@@ -119,6 +119,86 @@ codeunit 57077 "SI Concrete Prod Req Mgt."
         ConfirmRequest(ProdRequest);
     end;
 
+    procedure CreateManualExternal(var ProdRequest: Record "SI Concrete Prod Request")
+    var
+        FinishedLocation: Record Location;
+        Locations: Codeunit "SI Prok Location Semantics";
+    begin
+        Locations.ResolveFinishedGoodsWarehouse(FinishedLocation);
+        Clear(ProdRequest);
+        ProdRequest.Init();
+        ProdRequest."Source Type" := ProdRequest."Source Type"::Manual;
+        ProdRequest."Creation Mode" := ProdRequest."Creation Mode"::Planned;
+        ProdRequest."Recipient Type" := ProdRequest."Recipient Type"::ExternalCustomer;
+        ProdRequest."Lifecycle Status" := ProdRequest."Lifecycle Status"::Draft;
+        ProdRequest."MES Sync Status" := ProdRequest."MES Sync Status"::"Not Sent";
+        ProdRequest."Supply Method" := ProdRequest."Supply Method"::Production;
+        ProdRequest."Source Location Code" := FinishedLocation.Code;
+        ProdRequest."Location Code" := FinishedLocation.Code;
+        ProdRequest.Insert(true);
+    end;
+
+    procedure ConfirmManualExternal(var ProdRequest: Record "SI Concrete Prod Request")
+    var
+        PlanMgt: Codeunit "SI Prok Production Plan Mgt.";
+        OrderMgt: Codeunit "SI Prok BC Prod Order Mgt.";
+    begin
+        if not ProdRequest.IsManualExternal() then
+            Error('Дія призначена для ручної заявки зовнішнього клієнта.');
+        ConfirmRequest(ProdRequest);
+        // BC-local execution is independent of Proktek. Do not call HTTP here.
+        PlanMgt.EnsurePlan(ProdRequest);
+        OrderMgt.EnsureOrder(ProdRequest);
+    end;
+
+    procedure SelectManualRecipe(var ProdRequest: Record "SI Concrete Prod Request")
+    var
+        Recipe: Record "SI Concrete Recipe";
+        Revision: Record "SI Concrete Recipe Revision";
+        Recipes: Page "SI Concrete Recipes";
+        Revisions: Page "SI Prok Recipe Revision Pick";
+        FormulaProjector: Codeunit "SI Prok Formula Projector";
+    begin
+        AssertEditable(ProdRequest);
+        ProdRequest.TestField("Item No.");
+        Recipe.SetRange("Item No.", ProdRequest."Item No.");
+        Recipe.SetRange("Variant Code", ProdRequest."Variant Code");
+        if not Recipe.FindFirst() then
+            Error('Для вибраного товару та варіанта немає рецептури.');
+        if Recipe.Count() > 1 then begin
+            Recipes.SetTableView(Recipe);
+            Recipes.LookupMode(true);
+            Recipes.Editable(false);
+            if Recipes.RunModal() <> Action::LookupOK then
+                exit;
+            Recipes.GetRecord(Recipe);
+        end;
+
+        Revision.SetRange("Recipe No.", Recipe."Recipe No.");
+        Revision.SetRange(Status, Revision.Status::Certified);
+        Revision.SetRange("Administrative Status", Revision."Administrative Status"::Active);
+        Revision.SetRange("Recipe Purpose", Revision."Recipe Purpose"::Commercial);
+        Revision.SetRange("Projection Status", Revision."Projection Status"::Projected);
+        Revisions.SetTableView(Revision);
+        Revisions.LookupMode(true);
+        if Revisions.RunModal() <> Action::LookupOK then
+            exit;
+        Revisions.GetRecord(Revision);
+
+        ProdRequest."Recipe No." := Recipe."Recipe No.";
+        ProdRequest."Recipe Revision No." := Revision."Revision No.";
+        ProdRequest."Recipe Type" := ProdRequest."Recipe Type"::Base;
+        ProdRequest."Recipe Snapshot Entry No." := 0;
+        ProdRequest."Formula Code" := CopyStr(
+            FormulaProjector.BuildRecipeFormulaIntegrationKey(Recipe."Recipe No.", Revision."Revision No."),
+            1, MaxStrLen(ProdRequest."Formula Code"));
+        ProdRequest."Formula Description" := CopyStr(
+            StrSubstNo('%1 v.%2', Recipe.Description, Revision."Revision No."), 1, MaxStrLen(ProdRequest."Formula Description"));
+        ProdRequest.Validate("Unit of Measure Code", Recipe."Output UoM Code");
+        ProdRequest.Status := ProdRequest.Status::"Recipe Resolved";
+        ProdRequest.Modify(true);
+    end;
+
     procedure EnsureFromSalesLine(SalesLine: Record "Sales Line"; var ProdRequest: Record "SI Concrete Prod Request")
     var
         CurrentLine: Record "Sales Line";
@@ -209,13 +289,14 @@ codeunit 57077 "SI Concrete Prod Req Mgt."
         ItemVariant: Record "Item Variant";
     begin
         ProdRequest.TestField("Creation Mode", ProdRequest."Creation Mode"::Planned);
-        ProdRequest.TestField("Source Type", ProdRequest."Source Type"::"Supply Request");
-        // External and retrospective confirmation remain unavailable until TC-04/07.
-        ProdRequest.TestField("Recipient Type", ProdRequest."Recipient Type"::InternalProject);
-        ProdRequest.TestField("Source No.");
-        ProdRequest.TestField("Source Line No.");
-        if IsNullGuid(ProdRequest."Source System ID") then
-            Error('Не визначено SystemId рядка джерела.');
+        if not ProdRequest.IsManualExternal() then begin
+            ProdRequest.TestField("Source Type", ProdRequest."Source Type"::"Supply Request");
+            ProdRequest.TestField("Recipient Type", ProdRequest."Recipient Type"::InternalProject);
+            ProdRequest.TestField("Source No.");
+            ProdRequest.TestField("Source Line No.");
+            if IsNullGuid(ProdRequest."Source System ID") then
+                Error('Не визначено SystemId рядка джерела.');
+        end;
         ProdRequest.TestField("Customer No.");
         ProdRequest.TestField("Item No.");
         if ProdRequest.Quantity <= 0 then
@@ -246,7 +327,29 @@ codeunit 57077 "SI Concrete Prod Req Mgt."
         Revision.TestField("Production BOM Version Code");
         BOMVersion.Get(Recipe."Production BOM No.", Revision."Production BOM Version Code");
         BOMVersion.TestField(Status, BOMVersion.Status::Certified);
-        ValidateInternalSource(ProdRequest);
+        if ProdRequest.IsManualExternal() then
+            ValidateManualRecipient(ProdRequest)
+        else
+            ValidateInternalSource(ProdRequest);
+    end;
+
+    local procedure ValidateManualRecipient(ProdRequest: Record "SI Concrete Prod Request")
+    var
+        Customer: Record Customer;
+        ShipTo: Record "Ship-to Address";
+        Resolver: Codeunit "SI Prok Recipient Resolver";
+        Recipe: Record "SI Concrete Recipe";
+    begin
+        Customer.Get(ProdRequest."Customer No.");
+        Customer.TestField("SI Customer Type", Customer."SI Customer Type"::External);
+        if ProdRequest."Ship-to Code" <> '' then
+            ShipTo.Get(Customer."No.", ProdRequest."Ship-to Code");
+        if ProdRequest."Recipient Contact No." <> '' then
+            if not Resolver.IsCustomerPerson(Customer."No.", ProdRequest."Recipient Contact No.") then
+                Error('Виберіть контактну особу цього замовника.');
+        // The selected recipe's output UoM is also the order volume UoM.
+        Recipe.Get(ProdRequest."Recipe No.");
+        ProdRequest.TestField("Unit of Measure Code", Recipe."Output UoM Code");
     end;
 
     local procedure ValidateInternalSource(ProdRequest: Record "SI Concrete Prod Request")
@@ -348,7 +451,7 @@ codeunit 57077 "SI Concrete Prod Req Mgt."
         exit((ProdRequest."Creation Mode" = ProdRequest."Creation Mode"::Planned) and
             (ProdRequest."Lifecycle Status" = ProdRequest."Lifecycle Status"::Confirmed) and
             (ProdRequest."MES Sync Status" = ProdRequest."MES Sync Status"::"Not Sent") and
-            (ProdRequest."Source Type" = ProdRequest."Source Type"::"Supply Request") and
+            ((ProdRequest."Source Type" = ProdRequest."Source Type"::"Supply Request") or ProdRequest.IsManualExternal()) and
             (ProdRequest.Status in [ProdRequest.Status::New, ProdRequest.Status::"Recipe Resolved"]) and
             (ProdRequest."Proktek Order ID" = 0) and IsNullGuid(ProdRequest."Proktek Order UUID"));
     end;
@@ -396,13 +499,25 @@ codeunit 57077 "SI Concrete Prod Req Mgt."
             Rec."Created By" := CopyStr(UserId(), 1, MaxStrLen(Rec."Created By"));
         if (Rec."Proktek Last Message" <> '') or (Rec."Proktek Order Synced At" <> 0DT) then
             Error('Нова заявка не може містити історію синхронізації MES.');
-        Rec.TestField("Source No.");
-        Rec.TestField("Source Line No.");
-        if IsNullGuid(Rec."Source System ID") then
-            Error('Нова виробнича заявка має створюватися з ідентифікованого джерела.');
+        if not Rec.IsManualExternal() then begin
+            Rec.TestField("Source No.");
+            Rec.TestField("Source Line No.");
+            if IsNullGuid(Rec."Source System ID") then
+                Error('Нова виробнича заявка має створюватися з ідентифікованого джерела.');
+        end;
         if not IsNullGuid(Rec."Source Fact UUID") then
             Error('Планова заявка не може мати первинний Source Fact UUID.');
         case Rec."Source Type" of
+            Rec."Source Type"::Manual:
+                begin
+                    Rec.TestField("Recipient Type", Rec."Recipient Type"::ExternalCustomer);
+                    // No fabricated source: the production request is the root.
+                    Rec.TestField("Source No.", '');
+                    Rec.TestField("Source Line No.", 0);
+                    Rec.TestField("Supply Decision No.", '');
+                    Rec.TestField("Supply Decision Line No.", 0);
+                    Rec.TestField("Supply Allocation Line No.", 0);
+                end;
             Rec."Source Type"::"Supply Request":
                 begin
                     Rec.TestField("Recipient Type", Rec."Recipient Type"::InternalProject);
