@@ -97,6 +97,24 @@ page 57220 "SI Prok Fact Hierarchy"
                     end;
                 end;
             }
+            action(ExportShiftReport)
+            {
+                ApplicationArea = All;
+                Caption = 'Звіт виробництва за зміну';
+                Image = ExportToExcel;
+                AccessByPermission = codeunit "SI Prok PF Shift Summary" = X;
+                ToolTip = 'Звіт за датою і часом виробництва, у розрізі замовників, бетонів та історичних ревізій рецептур.';
+                trigger OnAction()
+                var
+                    Params: Page "SI Prok PF Shift Period";
+                    Exporter: Codeunit "SI Prok PF Shift Summary";
+                begin
+                    Params.SetDefaults(CreateDateTime(Today, 080000T), CreateDateTime(Today, 170000T));
+                    Params.RunModal();
+                    if Params.WasAccepted() then
+                        Exporter.Export(Params.GetFromDateTime(), Params.GetToDateTime());
+                end;
+            }
             action(ExportPeriodPlanFact)
             {
                 ApplicationArea = All;
@@ -138,6 +156,7 @@ page 57220 "SI Prok Fact Hierarchy"
             actionref(ChooseRecipientPromoted; ChooseRecipient) { }
             actionref(ExportPlanFactPromoted; ExportPlanFact) { }
             actionref(ExportPeriodPlanFactPromoted; ExportPeriodPlanFact) { }
+            actionref(ExportShiftReportPromoted; ExportShiftReport) { }
             actionref(RefreshHierarchyPromoted; RefreshHierarchy) { }
         }
     }

@@ -24,5 +24,17 @@
         page "SI Prok PF Sum Period" = X,
         codeunit "SI Prok PF Period Summary" = X,
         codeunit "SI Prok PF Sum Writer" = X,
+        table "SI Prok PF Shift Group" = X,
+        page "SI Prok PF Shift Period" = X,
+        codeunit "SI Prok PF Shift Summary" = X,
+        codeunit "SI Prok PF Shift Writer" = X,
+        tabledata "SI Concrete Recipe" = R,
+        tabledata "SI Concrete Recipe Revision" = R,
+        tabledata "Production BOM Version" = R,
+        tabledata "Production BOM Line" = R,
+        tabledata Customer = R,
+        tabledata "Item Variant" = R,
+        codeunit "SI Prok Concrete M3 UoM" = X,
+        tabledata "Item Unit of Measure" = R,
         codeunit "SI Item UoM Conversion" = X;
 }
