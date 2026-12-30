@@ -4,6 +4,7 @@ permissionset 50199 "SI FOUNDATION ADMIN"
     Caption = 'SI Foundation: Адміністратор';
 
     Permissions =
+        codeunit "SI Category Items Excel Export" = X,
         tabledata "SI Nominal Size Mapping" = RIMD,
         table "SI Nominal Size Mapping" = X,
         codeunit "SI Nominal Size Resolver" = X,

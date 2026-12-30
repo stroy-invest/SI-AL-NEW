@@ -52,6 +52,17 @@ page 50295 "SI Item Hierarchy V3 Test"  // Робоча версія.
                     RefreshParameters();
                 end;
 
+                trigger ExportCategoryRequested(GroupCode: Text)
+                var
+                    CategoryExport: Codeunit "SI Category Items Excel Export";
+                    CategoryCode: Code[20];
+                begin
+                    if StrLen(GroupCode) > MaxStrLen(CategoryCode) then
+                        exit;
+                    CategoryCode := CopyStr(GroupCode, 1, MaxStrLen(CategoryCode));
+                    CategoryExport.Export(CategoryCode);
+                end;
+
                 trigger ProductOpenRequested(NodeType: Text; ItemNo: Text; VariantCode: Text)
                 var
                     Item: Record Item;

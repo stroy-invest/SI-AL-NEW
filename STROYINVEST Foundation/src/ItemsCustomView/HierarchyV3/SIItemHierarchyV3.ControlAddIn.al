@@ -19,6 +19,7 @@ controladdin "SI Item Hierarchy V3"
     event NodeOpenRequested(GroupCode: Text);
     event AddCategoryRequested(GroupCode: Text);
     event DeleteCategoryRequested(GroupCode: Text);
+    event ExportCategoryRequested(GroupCode: Text);
     event ProductSelected(NodeType: Text; ItemNo: Text; VariantCode: Text);
     event ProductOpenRequested(NodeType: Text; ItemNo: Text; VariantCode: Text);
 

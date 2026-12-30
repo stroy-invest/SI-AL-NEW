@@ -573,6 +573,17 @@ function RenderTree(treeJson) {
 
         menu.appendChild(addItem);
         menu.appendChild(deleteItem);
+
+        const exportItem = document.createElement('div');
+        exportItem.className = 'si-tree-context-item';
+        exportItem.textContent = 'Експорт в Excel';
+        exportItem.style.borderTop = '1px solid #edebe9';
+        exportItem.onclick = function (event) {
+            event.stopPropagation();
+            hideContextMenu();
+            Microsoft.Dynamics.NAV.InvokeExtensibilityMethod('ExportCategoryRequested', [groupCode || '']);
+        };
+        menu.appendChild(exportItem);
         document.body.appendChild(menu);
         siTreeContextMenu = menu;
 
