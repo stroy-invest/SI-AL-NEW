@@ -489,8 +489,13 @@ page 57093 "SI Prok Production Fact Card"
 
         RecipeView := Rec."Formula Name";
         if Request.Get(Rec."Prod. Request Entry No.") then begin
-            RequestNoView := Request."Source No.";
-            RequestTypeView := Format(Request."Request Type");
+            if Request.IsManualExternal() then begin
+                RequestNoView := CopyStr(StrSubstNo('CPR-%1', Request."Entry No."), 1, MaxStrLen(RequestNoView));
+                RequestTypeView := 'Зовнішній замовник';
+            end else begin
+                RequestNoView := Request."Source No.";
+                RequestTypeView := Format(Request."Request Type");
+            end;
             RequiredAtView := Request."Required Date/Time";
             RequestedByView := Request."Created By";
             OrderQuantityView := Request.Quantity;
